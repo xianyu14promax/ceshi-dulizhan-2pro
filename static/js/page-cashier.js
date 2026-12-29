@@ -15,7 +15,22 @@
   const paidBox = document.getElementById('cashierPaidBox');
   const cancelledBox = document.getElementById('cashierCancelledBox');
 
-  let channel = (card.dataset.channel === 'alipay') ? 'alipay' : 'wechat';
+  const PAY_CHANNELS = ['wechat', 'alipay', 'paypal'];
+  const CHANNEL_META = {
+    wechat: { color: '#07C160', dark: '#0a7a41' },
+    alipay: { color: '#1677FF', dark: '#0f4fb8' },
+    paypal: { color: '#009cde', dark: '#006f9e' },
+  };
+  function channelName(code) {
+    if (code === 'alipay') return PF.t('js_cashier_channel_alipay', '支付宝支付');
+    if (code === 'paypal') return PF.t('js_cashier_channel_paypal', 'PayPal');
+    return PF.t('js_cashier_channel_wechat', '微信支付');
+  }
+  function normalizeChannel(value) {
+    return PAY_CHANNELS.indexOf(value) >= 0 ? value : 'wechat';
+  }
+
+  let channel = normalizeChannel(card.dataset.channel);
   let prepayData = null;
   let pollTimer = null;
   let pollCount = 0;
@@ -34,6 +49,7 @@
       b.setAttribute('aria-checked', on ? 'true' : 'false');
       b.classList.toggle('wechat', on && channel === 'wechat');
       b.classList.toggle('alipay', on && channel === 'alipay');
+      b.classList.toggle('paypal', on && channel === 'paypal');
     });
   }
 
@@ -65,8 +81,9 @@
     const N = 25;
     const size = canvas.width;
     const cell = size / N;
-    const color = ch === 'alipay' ? '#1677FF' : '#07C160';
-    const dark = ch === 'alipay' ? '#0f4fb8' : '#0a7a41';
+    const meta = CHANNEL_META[normalizeChannel(ch)];
+    const color = meta.color;
+    const dark = meta.dark;
     ctx.clearRect(0, 0, size, size);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, size, size);
@@ -120,7 +137,7 @@
     ctx.font = 'bold ' + Math.round(cell * 2.1) + 'px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('模拟', size / 2, size / 2);
+    ctx.fillText(PF.t('js_qr_watermark', '模拟'), size / 2, size / 2);
   }
 
   function stopPoll() {
@@ -133,7 +150,7 @@
     if (cancelledBox) cancelledBox.hidden = true;
     if (paidBox) paidBox.hidden = false;
     card.dataset.state = 'paid';
-    PF.showToast('支付成功');
+    PF.showToast(PF.t('js_pay_success', '支付成功'));
   }
 
   function showCancelled() {
@@ -158,9 +175,9 @@
         showCancelled();
         return;
       }
-      if (!silent) setStatus('等待支付结果…（' + (data.status || '待付款') + '）', '');
+      if (!silent) setStatus(PF.t('js_pay_waiting_prefix', '等待支付结果…（') + (data.display_status || data.status || PF.t('js_pay_waiting_unpaid', '待付款')) + PF.t('js_pay_waiting_suffix', '）'), '');
     } catch (err) {
-      if (!silent) setStatus(err.message || '查询支付状态失败', 'err');
+      if (!silent) setStatus(err.message || PF.t('js_pay_status_failed', '查询支付状态失败'), 'err');
     }
   }
 
@@ -176,7 +193,7 @@
     prepayData = null;
     if (payBtn) payBtn.disabled = true;
     paintChannels();
-    if (prepayEl) prepayEl.textContent = '正在创建预支付订单…';
+    if (prepayEl) prepayEl.textContent = PF.t('js_prepay_creating', '正在创建预支付订单…');
     setStatus('', '');
     try {
       const data = await PF.api('/api/pay/prepay', {
@@ -186,15 +203,16 @@
       prepayData = data;
       drawQr(data.qrContent, data.channel);
       if (prepayEl) {
-        prepayEl.textContent = data.channelName + ' · 预支付单号 ' + data.prepayId + ' · 应付 $' + Number(data.amount).toFixed(2);
+        const chMeta = CHANNEL_META[normalizeChannel(data.channel)];
+        prepayEl.textContent = (chMeta ? channelName(normalizeChannel(data.channel)) : (data.channelName || channelName('wechat'))) + PF.t('js_prepay_no', ' · 预支付单号 ') + data.prepayId + PF.t('js_amount_due', ' · 应付 $') + Number(data.amount).toFixed(2);
       }
       if (payBtn) payBtn.disabled = false;
-      setStatus('请使用手机扫描左侧模拟二维码，或直接点击「我已完成支付」模拟扫码成功。', 'info');
+      setStatus(PF.t('js_qr_scan_tip', '请使用手机扫描左侧模拟二维码，或直接点击「我已完成支付」模拟扫码成功。'), 'info');
       PF.track('pay_prepay', { order_no: orderNo, channel: channel });
       startPoll();
     } catch (err) {
-      if (prepayEl) prepayEl.textContent = '创建预支付订单失败';
-      setStatus(err.message || '预支付失败，请刷新页面重试', 'err');
+      if (prepayEl) prepayEl.textContent = PF.t('js_prepay_failed_create', '创建预支付订单失败');
+      setStatus(err.message || PF.t('js_prepay_failed_retry', '预支付失败，请刷新页面重试'), 'err');
       if (payBtn) payBtn.disabled = true;
     } finally {
       busy = false;
@@ -203,7 +221,7 @@
 
   channelBtns.forEach(function (btn) {
     btn.addEventListener('click', function () {
-      const next = btn.dataset.channel === 'alipay' ? 'alipay' : 'wechat';
+      const next = normalizeChannel(btn.dataset.channel);
       if (next === channel || busy) return;
       channel = next;
       prepay();
@@ -216,8 +234,8 @@
       busy = true;
       payBtn.disabled = true;
       const original = payBtn.textContent;
-      payBtn.textContent = '模拟回调验签中…';
-      setStatus('正在发送模拟支付回调…', 'info');
+      payBtn.textContent = PF.t('js_pay_confirming', '模拟回调验签中…');
+      setStatus(PF.t('js_sending_callback', '正在发送模拟支付回调…'), 'info');
       try {
         const payload = {
           prepay_id: prepayData.prepayId,
@@ -230,7 +248,7 @@
         };
         const res = await PF.api('/api/pay/notify', { method: 'POST', body: payload });
         PF.track('pay_notify_success', { order_no: orderNo, channel: prepayData.channel, firstPaid: !!res.firstPaid });
-        setStatus('回调验签成功，正在确认订单状态…', 'ok');
+        setStatus(PF.t('js_callback_ok', '回调验签成功，正在确认订单状态…'), 'ok');
         // 支付成功后按 2 秒间隔轮询订单状态，直到确认 paid
         stopPoll();
         let tries = 0;
@@ -241,7 +259,7 @@
             if (st.payStatus === 'paid') { showPaid(); return; }
           } catch (e) { /* 继续下一轮 */ }
           if (tries >= 8) {
-            setStatus('订单状态确认较慢，可前往「我的订单」查看最新状态。', 'info');
+            setStatus(PF.t('js_status_slow', '订单状态确认较慢，可前往「我的订单」查看最新状态。'), 'info');
             await checkStatus(false);
             return;
           }
@@ -249,7 +267,7 @@
         };
         pollTimer = setTimeout(confirm, 300);
       } catch (err) {
-        setStatus(err.message || '支付回调失败', 'err');
+        setStatus(err.message || PF.t('js_callback_failed', '支付回调失败'), 'err');
         payBtn.disabled = false;
         payBtn.textContent = original;
       } finally {
@@ -261,16 +279,16 @@
   if (cancelBtn) {
     cancelBtn.addEventListener('click', async function () {
       if (busy) return;
-      if (!window.confirm('确定取消该订单吗？取消后预扣库存会释放，需要重新下单。')) return;
+      if (!window.confirm(PF.t('js_cashier_cancel_confirm', '确定取消该订单吗？取消后预扣库存会释放，需要重新下单。'))) return;
       busy = true;
       cancelBtn.disabled = true;
       try {
         await PF.api('/api/orders/' + encodeURIComponent(orderNo) + '/cancel', { method: 'POST', body: {} });
-        PF.showToast('订单已取消');
+        PF.showToast(PF.t('js_order_cancelled', '订单已取消'));
         stopPoll();
         window.location.href = '/cart';
       } catch (err) {
-        setStatus(err.message || '取消订单失败', 'err');
+        setStatus(err.message || PF.t('js_cancel_failed', '取消订单失败'), 'err');
         cancelBtn.disabled = false;
       } finally {
         busy = false;

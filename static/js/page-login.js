@@ -11,9 +11,9 @@
   if (!loginPanel || !registerPanel) return;
 
   const MODES = {
-    login: { title: '登录您的账户', panel: loginPanel, tab: tabLogin, msg: 'loginMsg' },
-    register: { title: '创建新账户', panel: registerPanel, tab: tabRegister, msg: 'regMsg' },
-    sms: { title: '手机验证码登录', panel: smsPanel || loginPanel, tab: tabSms, msg: 'smsMsg' },
+    login: { title: PF.t('js_login_title_login', '登录您的账户'), panel: loginPanel, tab: tabLogin, msg: 'loginMsg' },
+    register: { title: PF.t('js_login_title_register', '创建新账户'), panel: registerPanel, tab: tabRegister, msg: 'regMsg' },
+    sms: { title: PF.t('js_login_title_sms', '手机验证码登录'), panel: smsPanel || loginPanel, tab: tabSms, msg: 'smsMsg' },
   };
 
   function switchAuth(mode) {
@@ -50,7 +50,7 @@
     demoFill.addEventListener('click', function () {
       document.getElementById('zh').value = 'admin';
       document.getElementById('mm').value = '123456';
-      PF.showToast('已填入演示账号，点击登录即可');
+      PF.showToast(PF.t('js_demo_filled', '已填入演示账号，点击登录即可'));
     });
   }
 
@@ -82,7 +82,7 @@
       remain = seconds || 60;
       clearInterval(timer);
       btn.disabled = true;
-      btn.textContent = '重新获取（' + remain + 's）';
+      btn.textContent = PF.t('js_resend_prefix', '重新获取（') + remain + 's' + PF.t('js_resend_suffix', '）');
       timer = setInterval(function () {
         remain -= 1;
         if (remain <= 0) {
@@ -90,7 +90,7 @@
           btn.disabled = false;
           btn.textContent = cfg.idleText;
         } else {
-          btn.textContent = '重新获取（' + remain + 's）';
+          btn.textContent = PF.t('js_resend_prefix', '重新获取（') + remain + 's' + PF.t('js_resend_suffix', '）');
         }
       }, 1000);
     }
@@ -100,23 +100,27 @@
       const check = cfg.validate ? cfg.validate(target) : '';
       if (check) { setMsg(check, 'err'); return; }
       btn.disabled = true;
-      btn.textContent = '发送中…';
+      btn.textContent = PF.t('js_sending', '发送中…');
       try {
         const data = await PF.api(cfg.endpoint, { method: 'POST', body: cfg.body(target) });
         if (data.demo && data.devCode) {
           if (demoBox) demoBox.hidden = false;
           if (demoVal) demoVal.textContent = data.devCode;
-          setMsg(cfg.sentText + '（演示模式：验证码 ' + data.devCode + '）', 'ok');
+          setMsg(cfg.sentText + PF.t('js_dev_code_inline', '（演示模式：验证码 ') + data.devCode + PF.t('js_dev_code_inline_end', '）'), 'ok');
         } else {
           if (demoBox) demoBox.hidden = true;
-          setMsg(cfg.sentText, 'ok');
+          if (data.demo && data.codeInConsole) {
+            setMsg(PF.t('js_code_console', '演示验证码已打印到服务器命令行窗口（黑窗口），请查看后输入'), 'ok');
+          } else {
+            setMsg(cfg.sentText, 'ok');
+          }
         }
         startCountdown(60);
       } catch (err) {
-        const m = /请\s*(\d+)\s*秒/.exec(err.message || '');
-        setMsg(err.message || '发送失败，请稍后再试', 'err');
+        const m = /请\s*(\d+)\s*秒|(\d+)\s*seconds?/i.exec(err.message || '');
+        setMsg(err.message || PF.t('js_send_failed', '发送失败，请稍后再试'), 'err');
         if (m) {
-          startCountdown(parseInt(m[1], 10) || 30);
+          startCountdown(parseInt(m[1] || m[2], 10) || 30);
         } else {
           btn.disabled = false;
           btn.textContent = cfg.idleText;
@@ -128,7 +132,7 @@
       demoFillBtn.addEventListener('click', function () {
         if (demoVal && demoVal.textContent) {
           input.value = demoVal.textContent;
-          setMsg('已填入演示验证码', 'info');
+          setMsg(PF.t('js_demo_code_filled', '已填入演示验证码'), 'info');
         }
       });
     }
@@ -141,34 +145,34 @@
   bindCodeFlow({
     btnId: 'regSendCode', inputId: 'regCode', msgId: 'regMsg',
     demoBoxId: 'regDemoCode', demoValId: 'regDemoVal', demoFillId: 'regDemoFill',
-    endpoint: '/api/auth/send-code', idleText: '获取验证码',
+    endpoint: '/api/auth/send-code', idleText: PF.t('js_get_code', '获取验证码'),
     target: function () { return document.getElementById('regEmail').value.trim(); },
-    validate: function (email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : '请先输入有效的邮箱地址'; },
+    validate: function (email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : PF.t('js_email_invalid', '请先输入有效的邮箱地址'); },
     body: function (email) { return { email: email, purpose: 'register' }; },
-    sentText: '验证码已发送到邮箱，请查收',
+    sentText: PF.t('js_sent_email', '验证码已发送到邮箱，请查收'),
   });
 
   bindCodeFlow({
     btnId: 'fgSendCode', inputId: 'fgCode', msgId: 'fgMsg',
     demoBoxId: 'fgDemoCode', demoValId: 'fgDemoVal', demoFillId: 'fgDemoFill',
-    endpoint: '/api/auth/send-code', idleText: '获取重置验证码',
+    endpoint: '/api/auth/send-code', idleText: PF.t('js_get_reset_code', '获取重置验证码'),
     target: function () { return document.getElementById('fgEmail').value.trim(); },
-    validate: function (email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : '请先输入有效的邮箱地址'; },
+    validate: function (email) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : PF.t('js_email_invalid', '请先输入有效的邮箱地址'); },
     body: function (email) { return { email: email, purpose: 'reset' }; },
-    sentText: '重置验证码已发送到邮箱，请查收',
+    sentText: PF.t('js_sent_reset', '重置验证码已发送到邮箱，请查收'),
   });
 
   bindCodeFlow({
     btnId: 'smsSendCode', inputId: 'smsCode', msgId: 'smsMsg',
     demoBoxId: 'smsDemoCode', demoValId: 'smsDemoVal', demoFillId: 'smsDemoFill',
-    endpoint: '/api/auth/send-sms-code', idleText: '获取验证码',
+    endpoint: '/api/auth/send-sms-code', idleText: PF.t('js_get_code', '获取验证码'),
     target: function () { return document.getElementById('smsPhone').value.trim(); },
     validate: function (phone) {
       const digits = String(phone || '').replace(/\D/g, '');
-      return digits.length >= 10 && digits.length <= 15 ? '' : '请输入有效的手机号（10-15 位数字）';
+      return digits.length >= 10 && digits.length <= 15 ? '' : PF.t('js_phone_invalid', '请输入有效的手机号（10-15 位数字）');
     },
     body: function (phone) { return { phone: phone, purpose: 'login' }; },
-    sentText: '模拟短信验证码已下发（演示模式）',
+    sentText: PF.t('js_sent_sms', '模拟短信验证码已下发（演示模式）'),
   });
 
   // ---------- 账号密码登录 ----------
@@ -183,18 +187,18 @@
       msg.className = 'form-msg';
       msg.textContent = '';
       if (!account || !password) {
-        msg.textContent = '请输入账号和密码';
+        msg.textContent = PF.t('js_login_required', '请输入账号和密码');
         return;
       }
       btn.disabled = true;
       const original = btn.textContent;
-      btn.textContent = '登录中…';
+      btn.textContent = PF.t('js_logging_in', '登录中…');
       try {
         await PF.api('/api/auth/login', { method: 'POST', body: { account: account, password: password } });
         PF.track('login', { account: account });
         window.location.href = nextUrl || '/account';
       } catch (err) {
-        msg.textContent = err.message || '账号或者密码不正确';
+        msg.textContent = err.message || PF.t('js_login_failed_default', '账号或者密码不正确');
         btn.disabled = false;
         btn.textContent = original;
       }
@@ -216,21 +220,21 @@
       const btn = document.getElementById('registerSubmit');
       msg.className = 'reg-msg';
       msg.textContent = '';
-      if (!name) { msg.textContent = '请填写昵称'; return; }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = '请输入有效的邮箱地址'; return; }
-      if (!/^\d{6}$/.test(code)) { msg.textContent = '请输入 6 位邮箱验证码（可点击「获取验证码」）'; return; }
-      if (pwd.length < 6) { msg.textContent = '密码至少 6 位'; return; }
-      if (pwd !== pwd2) { msg.textContent = '两次输入的密码不一致'; return; }
-      if (!agree) { msg.textContent = '请先阅读并同意服务条款与隐私政策'; return; }
+      if (!name) { msg.textContent = PF.t('js_nickname_required', '请填写昵称'); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = PF.t('js_email_invalid_simple', '请输入有效的邮箱地址'); return; }
+      if (!/^\d{6}$/.test(code)) { msg.textContent = PF.t('js_code6_email', '请输入 6 位邮箱验证码（可点击「获取验证码」）'); return; }
+      if (pwd.length < 6) { msg.textContent = PF.t('js_pwd_min6', '密码至少 6 位'); return; }
+      if (pwd !== pwd2) { msg.textContent = PF.t('js_pwd_mismatch', '两次输入的密码不一致'); return; }
+      if (!agree) { msg.textContent = PF.t('js_agree_required', '请先阅读并同意服务条款与隐私政策'); return; }
       btn.disabled = true;
       const original = btn.textContent;
-      btn.textContent = '创建中…';
+      btn.textContent = PF.t('js_creating', '创建中…');
       try {
         await PF.api('/api/auth/register', { method: 'POST', body: { name: name, email: email, code: code, password: pwd } });
         PF.track('register', { email: email });
         window.location.href = nextUrl || '/account';
       } catch (err) {
-        msg.textContent = err.message || '注册失败';
+        msg.textContent = err.message || PF.t('js_register_failed', '注册失败');
         msg.className = 'reg-msg err';
         btn.disabled = false;
         btn.textContent = original;
@@ -270,15 +274,16 @@
       const msg = document.getElementById('fgMsg');
       msg.className = 'form-msg';
       msg.textContent = '';
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = '请输入有效的注册邮箱'; msg.className = 'form-msg err'; return; }
-      if (!/^\d{6}$/.test(code)) { msg.textContent = '请输入 6 位邮箱验证码'; msg.className = 'form-msg err'; return; }
-      if (pwd.length < 6) { msg.textContent = '新密码至少 6 位'; msg.className = 'form-msg err'; return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = PF.t('js_reset_email_invalid', '请输入有效的注册邮箱'); msg.className = 'form-msg err'; return; }
+      if (!/^\d{6}$/.test(code)) { msg.textContent = PF.t('js_code6', '请输入 6 位邮箱验证码'); msg.className = 'form-msg err'; return; }
+      if (pwd.length < 6) { msg.textContent = PF.t('js_new_pwd_min6', '新密码至少 6 位'); msg.className = 'form-msg err'; return; }
       fgSubmit.disabled = true;
       try {
         const data = await PF.api('/api/auth/forgot', { method: 'POST', body: { email: email, code: code, newPassword: pwd } });
         msg.className = 'form-msg ok';
-        msg.textContent = data.message || '密码已重置，请用新密码登录';
-        PF.showToast(data.message || '密码已重置，请用新密码登录', 2800);
+        const okText = PF.t('js_reset_success', '密码已重置，请用新密码登录');
+        msg.textContent = data.message || okText;
+        PF.showToast(data.message || okText, 2800);
         forgotPanel.hidden = true;
         document.getElementById('zh').value = email;
         document.getElementById('mm').value = '';
@@ -287,7 +292,7 @@
         document.getElementById('fgCode').value = '';
       } catch (err) {
         msg.className = 'form-msg err';
-        msg.textContent = err.message || '重置失败，请检查验证码';
+        msg.textContent = err.message || PF.t('js_reset_failed', '重置失败，请检查验证码');
       } finally {
         fgSubmit.disabled = false;
       }
@@ -306,18 +311,18 @@
       msg.className = 'form-msg';
       msg.textContent = '';
       const digits = phone.replace(/\D/g, '');
-      if (digits.length < 10 || digits.length > 15) { msg.textContent = '请输入有效的手机号'; return; }
-      if (!/^\d{6}$/.test(code)) { msg.textContent = '请输入 6 位短信验证码'; return; }
+      if (digits.length < 10 || digits.length > 15) { msg.textContent = PF.t('js_phone_invalid_simple', '请输入有效的手机号'); return; }
+      if (!/^\d{6}$/.test(code)) { msg.textContent = PF.t('js_sms_code6', '请输入 6 位短信验证码'); return; }
       btn.disabled = true;
       const original = btn.textContent;
-      btn.textContent = '登录中…';
+      btn.textContent = PF.t('js_logging_in', '登录中…');
       try {
         const data = await PF.api('/api/auth/sms-login', { method: 'POST', body: { phone: phone, code: code } });
         PF.track('sms_login', { phone: phone });
         if (data.user) { try { localStorage.setItem('pf_sms_user', data.user.email || ''); } catch (e2) { /* ignore */ } }
         window.location.href = nextUrl || '/account';
       } catch (err) {
-        msg.textContent = err.message || '验证码不正确';
+        msg.textContent = err.message || PF.t('js_sms_invalid', '验证码不正确');
         msg.className = 'form-msg err';
         btn.disabled = false;
         btn.textContent = original;
@@ -327,7 +332,7 @@
 
   document.querySelectorAll('[data-social]').forEach(function (btn) {
     btn.addEventListener('click', function () {
-      PF.showToast(btn.dataset.social + ' 登录未配置 OAuth，请使用账号密码登录（演示账号 admin / 123456）', 2800);
+      PF.showToast(btn.dataset.social + PF.t('js_social_unconfigured', ' 登录未配置 OAuth，请使用账号密码登录（演示账号 admin / 123456）'), 2800);
     });
   });
 })();

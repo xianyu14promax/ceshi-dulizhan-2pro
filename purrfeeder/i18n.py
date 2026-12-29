@@ -2136,10 +2136,12 @@ T["en"].update({
 T["zh"].update({
     "loading": "加载中…",
     "search_empty": "没有找到相关产品",
+    "after_sale_pending": "待审核",
 })
 T["en"].update({
     "loading": "Loading…",
     "search_empty": "No matching products found",
+    "after_sale_pending": "Pending review",
 })
 
 

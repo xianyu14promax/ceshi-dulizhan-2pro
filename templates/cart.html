@@ -2,113 +2,112 @@
 {% block content %}
 <main class="container" id="cartPage">
   <div class="checkout-grid">
-    <!-- 左栏：购物车 / 加价购 / 收货地址 / 支付方式 -->
     <section>
-      <h1 class="section-title">购物车（<span id="cartTitleCount">{{ cart.count }}</span>）</h1>
+      <h1 class="section-title">{{ t.cart_title }}<span id="cartTitleCount">{{ cart.count }}</span>{{ t.cart_title_suffix }}</h1>
       <div class="cart-list" id="cartList" data-initial-cart='{{ cart|tojson }}'>
         {% if cart['items'] %}
           {% for it in cart['items'] %}
           <article class="cart-item" data-item-id="{{ it.id }}">
-            <img class="thumb" src="{{ it.img_url }}" alt="{{ it.name }}">
+            <img class="thumb" src="{{ it.img_url }}" alt="{{ it.display_name }}">
             <div class="item-info">
-              <div class="item-name">{{ it.name }}</div>
-              <div class="item-variant">{{ it.variant or '默认款' }}</div>
+              <div class="item-name">{{ it.display_name }}</div>
+              <div class="item-variant">{{ it.display_variant or t.default_variant }}</div>
               <div class="item-price-row">
                 <span class="item-price">${{ '%.2f'|format(it.line_total) }}</span>
                 <div class="qty">
-                  <input type="number" min="1" max="99" value="{{ it.qty }}" aria-label="数量" data-act="qty">
-                  <button class="qty-btn" type="button" data-act="inc" aria-label="增加数量">+</button>
-                  <button class="qty-btn" type="button" data-act="dec" aria-label="减少数量">−</button>
+                  <input type="number" min="1" max="99" value="{{ it.qty }}" aria-label="{{ t.qty_label }}" data-act="qty">
+                  <button class="qty-btn" type="button" data-act="inc" aria-label="{{ t.inc_qty }}">+</button>
+                  <button class="qty-btn" type="button" data-act="dec" aria-label="{{ t.dec_qty }}">−</button>
                 </div>
               </div>
             </div>
-            <button class="remove-btn" type="button" data-act="remove" aria-label="删除该商品">
+            <button class="remove-btn" type="button" data-act="remove" aria-label="{{ t.remove_item }}">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16M9.5 6.5V4.5h5v2M6.5 6.5 7.5 20h9l1-13.5M10 10v6.5M14 10v6.5"/></svg>
             </button>
           </article>
           {% endfor %}
         {% else %}
           <div class="cart-empty">
-            <b>购物车还是空的</b>
-            <p>把喜欢的喂食器或配件加入购物车，再回来结算。</p>
-            <a class="btn-primary" href="{{ url_for('views.products') }}">去逛逛产品</a>
+            <b>{{ t.cart_empty_title }}</b>
+            <p>{{ t.cart_empty_desc }}</p>
+            <a class="btn-primary" href="{{ url_for('views.products') }}">{{ t.cart_shop }}</a>
           </div>
         {% endif %}
       </div>
 
       <div class="upsell-block">
-        <h3>加价购 · 一起带回家</h3>
+        <h3>{{ t.cart_upsell_title }}</h3>
         <div class="upsell-grid">
           {% for p in upsell_products %}
           <div class="upsell-card">
-            <img src="{{ p.img_url }}" alt="{{ p.name }}" loading="lazy">
-            <div><b>{{ p.name }}</b><span class="upsell-price">${{ '%.2f'|format(p.price) }}</span><small>{{ p.tag or '日常搭配' }}</small></div>
-            <button class="upsell-add" type="button" data-product-id="{{ p.id }}" data-name="{{ p.name }}" data-variant="加价购"{% if (p.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>{{ '已售罄' if (p.stock|int) <= 0 else '加购' }}</button>
+            <img src="{{ p.img_url }}" alt="{{ p.display_name }}" loading="lazy">
+            <div><b>{{ p.display_name }}</b><span class="upsell-price">${{ '%.2f'|format(p.price) }}</span><small>{{ p.display_tag or t.cart_upsell_tag }}</small></div>
+            <button class="upsell-add" type="button" data-product-id="{{ p.id }}" data-name="{{ p.name }}" data-display-name="{{ p.display_name }}" data-variant="加价购"{% if (p.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>{{ t.sold_out if (p.stock|int) <= 0 else t.cart_upsell_add }}</button>
           </div>
           {% endfor %}
         </div>
       </div>
 
       <div class="block">
-        <h2 class="section-title">收货地址</h2>
+        <h2 class="section-title">{{ t.cart_addr_title }}</h2>
         <div class="addr-grid">
           <div class="field">
-            <label for="fName">姓名 <em>*</em></label>
-            <input id="fName" type="text" placeholder="输入收货人姓名" autocomplete="name" value="{{ address.fName }}">
+            <label for="fName">{{ t.f_name }} <em>{{ t.f_required }}</em></label>
+            <input id="fName" type="text" placeholder="{{ t.ph_name }}" autocomplete="name" value="{{ address.fName }}">
           </div>
           <div class="field">
-            <label for="fPhone">电话 <em>*</em></label>
-            <input id="fPhone" type="tel" placeholder="输入联系电话" autocomplete="tel" value="{{ address.fPhone }}">
+            <label for="fPhone">{{ t.f_phone }} <em>{{ t.f_required }}</em></label>
+            <input id="fPhone" type="tel" placeholder="{{ t.ph_phone }}" autocomplete="tel" value="{{ address.fPhone }}">
           </div>
           <div class="field full">
-            <label for="fEmail">邮箱 <em>*</em></label>
-            <input id="fEmail" type="email" placeholder="用于接收订单确认与物流通知" autocomplete="email" value="{{ address.fEmail }}">
+            <label for="fEmail">{{ t.f_email }} <em>{{ t.f_required }}</em></label>
+            <input id="fEmail" type="email" placeholder="{{ t.ph_email }}" autocomplete="email" value="{{ address.fEmail }}">
           </div>
           <div class="field">
-            <label for="fCountry">国家 / 地区 <em>*</em></label>
+            <label for="fCountry">{{ t.f_country }} <em>{{ t.f_required }}</em></label>
             <select id="fCountry" autocomplete="country-name">
-              <option value="美国" {{ 'selected' if address.fCountry != '加拿大' else '' }}>美国</option>
-              <option value="加拿大" {{ 'selected' if address.fCountry == '加拿大' else '' }}>加拿大</option>
+              <option value="美国" {{ 'selected' if address.fCountry != '加拿大' else '' }}>{{ t.opt_us }}</option>
+              <option value="加拿大" {{ 'selected' if address.fCountry == '加拿大' else '' }}>{{ t.opt_ca }}</option>
             </select>
           </div>
           <div class="field">
-            <label for="fState">州 / 省 <em>*</em></label>
-            <input id="fState" type="text" placeholder="如 California / 安大略省" autocomplete="address-level1" value="{{ address.fState }}">
+            <label for="fState">{{ t.f_state }} <em>{{ t.f_required }}</em></label>
+            <input id="fState" type="text" placeholder="{{ t.ph_state }}" autocomplete="address-level1" value="{{ address.fState }}">
           </div>
           <div class="field">
-            <label for="fCity">城市 <em>*</em></label>
-            <input id="fCity" type="text" placeholder="输入城市" autocomplete="address-level2" value="{{ address.fCity }}">
+            <label for="fCity">{{ t.f_city }} <em>{{ t.f_required }}</em></label>
+            <input id="fCity" type="text" placeholder="{{ t.ph_city }}" autocomplete="address-level2" value="{{ address.fCity }}">
           </div>
           <div class="field">
-            <label for="fZip">邮编 <em>*</em></label>
-            <input id="fZip" type="text" placeholder="输入邮编" autocomplete="postal-code" value="{{ address.fZip }}">
+            <label for="fZip">{{ t.f_zip }} <em>{{ t.f_required }}</em></label>
+            <input id="fZip" type="text" placeholder="{{ t.ph_zip }}" autocomplete="postal-code" value="{{ address.fZip }}">
           </div>
           <div class="field full">
-            <label for="fAddr">详细地址 <em>*</em></label>
-            <input id="fAddr" type="text" placeholder="街道、门牌号、公寓/单元" autocomplete="street-address" value="{{ address.fAddr }}">
+            <label for="fAddr">{{ t.f_addr }} <em>{{ t.f_required }}</em></label>
+            <input id="fAddr" type="text" placeholder="{{ t.ph_addr }}" autocomplete="street-address" value="{{ address.fAddr }}">
           </div>
         </div>
-        <p class="form-hint">带 <em>*</em> 为必填项。你的地址仅用于本次订单配送，详见 <a href="{{ url_for('views.policy') }}#privacy">隐私政策</a>。</p>
+        <p class="form-hint">{{ t.cart_form_hint_1 }}<em>{{ t.f_required }}</em>{{ t.cart_form_hint_2 }}<a href="{{ url_for('views.policy') }}#privacy">{{ t.cart_privacy }}</a>{{ t.cart_form_hint_3 }}</p>
         <div class="form-msg" id="cartMsg" role="status" aria-live="polite"></div>
       </div>
 
       <div class="block">
-        <h2 class="section-title">支付方式</h2>
+        <h2 class="section-title">{{ t.cart_pay_title }}</h2>
         {% set selected_pay = pay_pref if pay_pref in ['wechat', 'alipay', 'paypal'] else 'wechat' %}
-        <div class="pay-grid" id="payGrid" role="radiogroup" aria-label="支付方式">
+        <div class="pay-grid" id="payGrid" role="radiogroup" aria-label="{{ t.pay_grid_aria }}">
           <button class="pay-option {{ 'active' if selected_pay == 'wechat' else '' }}" type="button" data-pay="wechat" role="radio" aria-checked="{{ 'true' if selected_pay == 'wechat' else 'false' }}">
             <svg width="24" height="22" viewBox="0 0 24 22" aria-hidden="true">
               <path fill="#07C160" d="M8.8 2C4.5 2 1 5 1 8.7c0 2 1.1 3.8 2.8 5L3 16l2.7-1.4c.9.3 1.9.5 3.1.5h.5c-.2-.6-.3-1.2-.3-1.9 0-3.5 3.3-6.2 7.5-6.2h.5C16.3 4.4 12.9 2 8.8 2Zm-2.6 4.1a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm5.3 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/>
               <path fill="#07C160" d="M23 13.1c0-3.1-3-5.6-6.7-5.6s-6.7 2.5-6.7 5.6 3 5.6 6.7 5.6c.8 0 1.6-.1 2.3-.3l2.2 1.2-.6-2c1.7-1 2.8-2.6 2.8-4.5Zm-8.9-.8a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Zm4.4 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8Z"/>
             </svg>
-            <span class="pay-word">微信支付</span>
+            <span class="pay-word">{{ t.pay_wechat }}</span>
           </button>
           <button class="pay-option {{ 'active' if selected_pay == 'alipay' else '' }}" type="button" data-pay="alipay" role="radio" aria-checked="{{ 'true' if selected_pay == 'alipay' else 'false' }}">
             <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="1.5" y="1.5" width="21" height="21" rx="4" fill="#1677FF"/>
-              <text x="12" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">支</text>
+              <text x="12" y="17" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">{{ '支' if lang == 'zh' else 'A' }}</text>
             </svg>
-            <span class="pay-word">支付宝支付</span>
+            <span class="pay-word">{{ t.pay_alipay }}</span>
           </button>
           <button class="pay-option {{ 'active' if selected_pay == 'paypal' else '' }}" type="button" data-pay="paypal" role="radio" aria-checked="{{ 'true' if selected_pay == 'paypal' else 'false' }}">
             <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true">
@@ -118,63 +117,60 @@
             <span class="pay-word"><span class="pay">Pay</span><span class="pal">Pal</span></span>
           </button>
         </div>
-        <p class="form-hint">演示环境：微信 / 支付宝为模拟收银台，不会产生真实扣款；PayPal 为旧版演示流程。</p>
+        <p class="form-hint">{{ t.pay_hint }}</p>
       </div>
     </section>
 
-    <!-- 右栏：订单摘要 / 运费说明 -->
     <aside>
-      <h2 class="section-title">订单摘要</h2>
+      <h2 class="section-title">{{ t.cart_summary_title }}</h2>
       <div class="panel">
-        <div class="panel-count"><span id="itemCount">{{ cart.count }}</span> 件物品</div>
+        <div class="panel-count"><span id="itemCount">{{ cart.count }}</span>{{ t.cart_items_unit }}</div>
         <dl>
-          <div class="line-row"><dt>商品总额</dt><dd id="subtotal">${{ '%.2f'|format(cart.subtotal) }}</dd></div>
-          <div class="line-row"><dt>运费</dt><dd>$0.00</dd></div>
-          <div class="line-row discount-row" id="discountRow" style="{{ '' if cart.discount else 'display:none' }}"><dt>优惠</dt><dd id="discountVal">-${{ '%.2f'|format(cart.discount) }}</dd></div>
+          <div class="line-row"><dt>{{ t.cart_subtotal }}</dt><dd id="subtotal">${{ '%.2f'|format(cart.subtotal) }}</dd></div>
+          <div class="line-row"><dt>{{ t.cart_shipping }}</dt><dd>$0.00</dd></div>
+          <div class="line-row discount-row" id="discountRow" style="{{ '' if cart.discount else 'display:none' }}"><dt>{{ t.cart_discount }}</dt><dd id="discountVal">-${{ '%.2f'|format(cart.discount) }}</dd></div>
         </dl>
 
-        <div class="coupon-label">优惠码</div>
+        <div class="coupon-label">{{ t.cart_coupon_label }}</div>
         <div class="coupon-wrap">
-          <input id="couponInput" type="text" placeholder="请输入优惠码" aria-label="优惠码" value="{{ cart.coupon_code }}">
+          <input id="couponInput" type="text" placeholder="{{ t.cart_coupon_placeholder }}" aria-label="{{ t.cart_coupon_aria }}" value="{{ cart.coupon_code }}">
         </div>
-        <div class="coupon-hint" id="couponHint">{{ ('已应用 ' ~ cart.coupon.label) if cart.coupon else '可用优惠码：PURR10、WELCOME' }}</div>
+        <div class="coupon-hint" id="couponHint">{{ (t.coupon_applied_prefix ~ cart.coupon.label) if cart.coupon else t.coupon_hint_default }}</div>
 
-        <div class="total-row"><dt>应付总额</dt><dd id="totalVal">${{ '%.2f'|format(cart.total) }}</dd></div>
-        <button class="checkout-btn" id="checkoutBtn" type="button">去结算</button>
+        <div class="total-row"><dt>{{ t.cart_total }}</dt><dd id="totalVal">${{ '%.2f'|format(cart.total) }}</dd></div>
+        <button class="checkout-btn" id="checkoutBtn" type="button">{{ t.checkout }}</button>
       </div>
 
       <div class="block">
-        <h2 class="section-title">运费 / 关税 / 时效说明</h2>
+        <h2 class="section-title">{{ t.cart_ship_title }}</h2>
         <div class="ship-grid">
           <div class="ship-card">
-            <h3>北美直邮</h3>
-            <p>运输时间：5–7 个工作日<br>运费：$0.00<br>关税：以当地政策为准<br>时效：订单发货后跟踪信息更新</p>
+            <h3>{{ t.cart_ship_direct }}</h3>
+            <p>{{ t.cart_ship_direct_desc|safe }}</p>
           </div>
           <div class="ship-card">
-            <h3>海外仓</h3>
-            <p>运输时间：2–3 个工作日<br>运费：免费<br>关税：无关税<br>时效：订单发货后跟踪信息更新</p>
+            <h3>{{ t.cart_ship_warehouse }}</h3>
+            <p>{{ t.cart_ship_warehouse_desc|safe }}</p>
           </div>
         </div>
-        <p class="form-hint" style="margin-top:10px"><a href="{{ url_for('views.policy') }}#logistics">查看完整物流、关税与退换说明 →</a></p>
+        <p class="form-hint" style="margin-top:10px"><a href="{{ url_for('views.policy') }}#logistics">{{ t.cart_policy_link }}</a></p>
       </div>
     </aside>
   </div>
 </main>
 
-<!-- 下单成功弹窗 -->
 <div class="overlay" id="overlay">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
     <div class="modal-icon">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
     </div>
-    <h3 id="modalTitle">订单已提交</h3>
-    <p>订单号 <span class="order-no" id="orderNo">—</span><br>
-       应付总额 <span class="order-no" id="modalTotal">—</span><br>
-       <span id="modalEmailLine"></span><br>
-       我们会在 1 个工作日内发出并同步物流信息。</p>
+    <h3 id="modalTitle">{{ t.cart_modal_title }}</h3>
+    <p>{{ t.cart_modal_order_no }} <span class="order-no" id="orderNo">—</span><br>
+       {{ t.cart_modal_total }} <span class="order-no" id="modalTotal">—</span><br>
+       <span id="modalEmailLine"></span></p>
     <div class="modal-actions">
-      <button class="modal-btn" type="button" id="modalClose">继续购物</button>
-      <button class="modal-btn primary" type="button" id="modalOk">知道了</button>
+      <button class="modal-btn" type="button" id="modalClose">{{ t.cart_modal_continue }}</button>
+      <button class="modal-btn primary" type="button" id="modalOk">{{ t.cart_modal_ok }}</button>
     </div>
   </div>
 </div>

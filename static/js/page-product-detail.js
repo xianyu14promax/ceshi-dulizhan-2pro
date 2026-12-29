@@ -14,6 +14,8 @@
   let chosen = {
     color: (buyCard && buyCard.dataset.defaultColor) || '',
     size: (buyCard && buyCard.dataset.defaultSize) || '',
+    colorDisplay: (buyCard && buyCard.dataset.defaultColorDisplay) || (buyCard && buyCard.dataset.defaultColor) || '',
+    sizeDisplay: (buyCard && buyCard.dataset.defaultSize) || '',
   };
 
   if (thumbs && heroImg) {
@@ -42,7 +44,7 @@
         b.classList.toggle('active', on);
         b.setAttribute('aria-checked', Number(b.dataset.star) === n ? 'true' : 'false');
       });
-      if (pickLabel) pickLabel.textContent = n + ' 星';
+      if (pickLabel) pickLabel.textContent = n + PF.t('js_star_suffix_label', ' 星');
     }
     pickBtns.forEach(function (b) {
       b.addEventListener('click', function () { paintStars(Number(b.dataset.star) || 5); });
@@ -57,11 +59,11 @@
       top.className = 'review-item-top';
       const author = document.createElement('strong');
       author.className = 'review-item-author';
-      author.textContent = rv.author || '我';
+      author.textContent = rv.display_author || rv.author || PF.t('js_review_me', '我');
       const stars = document.createElement('span');
       stars.className = 'review-item-stars';
       const rating = Number(rv.rating || reviewRating);
-      stars.setAttribute('aria-label', '评分 ' + rating + ' 分');
+      stars.setAttribute('aria-label', PF.t('rating_prefix', '评分 ') + rating + PF.t('rating_suffix', ' 分'));
       for (let i = 1; i <= 5; i += 1) {
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
@@ -76,10 +78,10 @@
       top.appendChild(stars);
       const p = document.createElement('p');
       p.className = 'review-item-text';
-      p.textContent = rv.text || '';
+      p.textContent = rv.display_text || rv.text || '';
       const meta = document.createElement('div');
       meta.className = 'review-item-meta';
-      meta.textContent = [rv.location, rv.variant_label, rv.created_at].filter(Boolean).join(' · ');
+      meta.textContent = [rv.display_location || rv.location, rv.display_variant_label || rv.variant_label, rv.created_at].filter(Boolean).join(' · ');
       item.appendChild(top);
       item.appendChild(p);
       item.appendChild(meta);
@@ -92,17 +94,17 @@
       const text = (textEl.value || '').trim();
       if (msg) { msg.className = 'review-write-msg'; msg.textContent = ''; }
       if (!text) {
-        if (msg) msg.textContent = '请填写评价内容';
+        if (msg) msg.textContent = PF.t('js_review_content_required', '请填写评价内容');
         textEl.focus();
         return;
       }
       if (text.length > 1000) {
-        if (msg) msg.textContent = '评价最多 1000 字';
+        if (msg) msg.textContent = PF.t('js_review_max_1000', '评价最多 1000 字');
         return;
       }
       const original = reviewSubmit.textContent;
       reviewSubmit.disabled = true;
-      reviewSubmit.textContent = '提交中…';
+      reviewSubmit.textContent = PF.t('js_submitting', '提交中…');
       try {
         const data = await PF.api('/api/products/' + productId + '/reviews', {
           method: 'POST',
@@ -117,17 +119,17 @@
           list.scrollTop = 0;
         }
         textEl.value = '';
-        if (msg) { msg.className = 'review-write-msg ok'; msg.textContent = '评价已发表'; }
-        PF.showToast('评价已发表');
+        if (msg) { msg.className = 'review-write-msg ok'; msg.textContent = PF.t('js_review_posted', '评价已发表'); }
+        PF.showToast(PF.t('js_review_posted', '评价已发表'));
         PF.track('detail_review_submit', { product_id: productId, rating: reviewRating });
       } catch (err) {
         if (err.status === 401) {
-          if (msg) msg.textContent = '请先登录后再发表评价，正在跳转登录页…';
+          if (msg) msg.textContent = PF.t('js_review_login_hint', '请先登录后再发表评价，正在跳转登录页…');
           setTimeout(function () {
             window.location.href = '/login?next=' + encodeURIComponent('/products/' + productId);
           }, 700);
         } else if (msg) {
-          msg.textContent = err.message || '发表失败，请稍后再试';
+          msg.textContent = err.message || PF.t('js_review_failed', '发表失败，请稍后再试');
         }
       } finally {
         reviewSubmit.disabled = false;
@@ -144,6 +146,7 @@
         x.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       chosen.color = b.dataset.color || '';
+      chosen.colorDisplay = b.dataset.display || chosen.color;
     });
   });
   document.querySelectorAll('.opt-size').forEach(function (b) {
@@ -154,12 +157,19 @@
         x.setAttribute('aria-pressed', on ? 'true' : 'false');
       });
       chosen.size = b.dataset.size || '';
+      chosen.sizeDisplay = b.dataset.display || chosen.size;
     });
   });
 
   function variantLabel() {
     if (chosen.color && chosen.size) return chosen.color + ' · ' + chosen.size;
     return chosen.size || chosen.color || '';
+  }
+  function variantDisplay() {
+    const c = chosen.colorDisplay || chosen.color;
+    const s = chosen.sizeDisplay || chosen.size;
+    if (c && s) return c + ' · ' + s;
+    return s || c || '';
   }
 
   async function addCurrent() {
@@ -176,14 +186,14 @@
       try {
         await addCurrent();
         const label = variantLabel();
-        PF.showToast('已加入购物车：' + (label || '商品'));
+        PF.showToast(PF.t('js_cart_added_prefix', '已加入购物车：') + (variantDisplay() || PF.t('js_item_fallback', '商品')));
         PF.track('detail_add_cart', { product_id: productId, variant: label });
-        addBtn.textContent = '已加入 ✓';
+        addBtn.textContent = PF.t('js_added_check', '已加入 ✓');
         setTimeout(function () { addBtn.textContent = original; addBtn.disabled = false; }, 1000);
       } catch (err) {
         addBtn.disabled = false;
         addBtn.textContent = original;
-        PF.showToast(err.message || '加入购物车失败');
+        PF.showToast(err.message || PF.t('js_add_cart_failed', '加入购物车失败'));
       }
     });
   }
@@ -198,7 +208,7 @@
         window.location.href = '/cart';
       } catch (err) {
         buyBtn.disabled = false;
-        PF.showToast(err.message || '操作失败');
+        PF.showToast(err.message || PF.t('js_action_failed', '操作失败'));
       }
     });
   }
@@ -213,10 +223,10 @@
           variant: b.dataset.variant || '加价购',
           qty: 1,
         });
-        PF.showToast('已加入购物车：' + (b.dataset.name || data.item_name || '配件'));
+        PF.showToast(PF.t('js_cart_added_prefix', '已加入购物车：') + (b.dataset.displayName || data.item_name || PF.t('js_addon_fallback', '配件')));
         PF.track('detail_addon_add', { product_id: b.dataset.productId });
       } catch (err) {
-        PF.showToast(err.message || '加入购物车失败');
+        PF.showToast(err.message || PF.t('js_add_cart_failed', '加入购物车失败'));
       } finally {
         b.disabled = false;
       }
@@ -234,7 +244,7 @@
     stage.classList.add('playing');
     cfg.button.disabled = true;
     const label = cfg.button.querySelector('.lbl');
-    if (label) label.textContent = cfg.playingLabel || '演示中…';
+    if (label) label.textContent = cfg.playingLabel || PF.t('js_demo_playing', '演示中…');
     PF.track(cfg.event, { product_id: productId });
     const started = performance.now();
     cfg.status.textContent = cfg.steps[0];
@@ -250,7 +260,7 @@
         clearInterval(stage._clipTimer);
         stage.classList.remove('playing');
         cfg.button.disabled = false;
-        if (label) label.textContent = cfg.doneLabel || '重播演示';
+        if (label) label.textContent = cfg.doneLabel || PF.t('js_demo_replay', '重播演示');
         cfg.status.textContent = cfg.finalText;
       }
     }, 80);
@@ -265,10 +275,14 @@
       status: document.getElementById('kibbleStatus'),
       bar: document.getElementById('kibbleBar'),
       duration: 4500,
-      steps: ['红外感应：检测到宠物靠近', '螺旋出粮：低速推进，不挤压颗粒', '出粮称重：本次出粮 42g'],
-      finalText: '演示完成 · 出粮顺畅，未检测到卡粮',
-      playingLabel: '慢动作演示中…',
-      doneLabel: '重播慢动作',
+      steps: [
+        PF.t('detail_kibble_step1', '红外感应：检测到宠物靠近'),
+        PF.t('detail_kibble_step2', '螺旋出粮：低速推进，不挤压颗粒'),
+        PF.t('detail_kibble_step3', '出粮称重：本次出粮 42g'),
+      ],
+      finalText: PF.t('detail_kibble_final', '演示完成 · 出粮顺畅，未检测到卡粮'),
+      playingLabel: PF.t('detail_kibble_playing', '慢动作演示中…'),
+      doneLabel: PF.t('detail_kibble_done', '重播慢动作'),
       event: 'detail_kibble_play',
     };
     kibbleBtn.addEventListener('click', function () { runClip(kibbleCfg); });
@@ -289,10 +303,14 @@
       button: cleanBtn,
       status: document.getElementById('cleanStatus'),
       duration: 3600,
-      steps: ['步骤 1：一键拆下粮仓与食盆', '步骤 2：清水冲洗，无死角', '步骤 3：放入洗碗机，一键完成'],
-      finalText: '演示完成 · 支持洗碗机清洗',
-      playingLabel: '清洗演示中…',
-      doneLabel: '重播清洗演示',
+      steps: [
+        PF.t('detail_clean_step1', '步骤 1：一键拆下粮仓与食盆'),
+        PF.t('detail_clean_step2', '步骤 2：清水冲洗，无死角'),
+        PF.t('detail_clean_step3', '步骤 3：放入洗碗机，一键完成'),
+      ],
+      finalText: PF.t('detail_clean_final', '演示完成 · 支持洗碗机清洗'),
+      playingLabel: PF.t('detail_clean_playing', '清洗演示中…'),
+      doneLabel: PF.t('detail_clean_done', '重播清洗演示'),
       event: 'detail_clean_play',
     };
     cleanBtn.addEventListener('click', function () { runClip(cleanCfg); });
@@ -307,10 +325,14 @@
       button: appPlay,
       status: document.getElementById('appStatus'),
       duration: 4500,
-      steps: ['正在演示 <b>多宠数据</b>：每只宠物吃了多少一目了然', '正在演示 <b>喂食计划</b>：按体重和餐次分配', '正在演示 <b>卡粮提醒</b>：出粮异常即时推送'],
-      finalText: '演示完成 · 已展示多宠数据、喂食计划、卡粮提醒',
-      playingLabel: 'App 演示中…',
-      doneLabel: '重播 App 演示',
+      steps: [
+        PF.t('detail_app_step1', '正在演示 <b>多宠数据</b>：每只宠物吃了多少一目了然'),
+        PF.t('detail_app_step2', '正在演示 <b>喂食计划</b>：按体重和餐次分配'),
+        PF.t('detail_app_step3', '正在演示 <b>卡粮提醒</b>：出粮异常即时推送'),
+      ],
+      finalText: PF.t('detail_app_final', '演示完成 · 已展示多宠数据、喂食计划、卡粮提醒'),
+      playingLabel: PF.t('detail_app_playing', 'App 演示中…'),
+      doneLabel: PF.t('detail_app_done', '重播 App 演示'),
       event: 'detail_app_play',
       onStep: function (idx) { appLabels.forEach(function (sp, i) { sp.classList.toggle('active', i === idx); }); },
     };
@@ -331,15 +353,15 @@
     if (!privacySwitch) return;
     privacySwitch.setAttribute('aria-checked', privacyOn ? 'true' : 'false');
     if (privacyCard) privacyCard.classList.toggle('off', !privacyOn);
-    if (privacyLabel) privacyLabel.textContent = privacyOn ? '已开启' : '已关闭';
+    if (privacyLabel) privacyLabel.textContent = privacyOn ? PF.t('privacy_on', '已开启') : PF.t('privacy_off', '已关闭');
     if (privacyDesc) {
       privacyDesc.textContent = privacyOn
-        ? '开启后摄像头仅在本地识别宠物，画面不上传云端；App 只展示进食量等必要数据。'
-        : '关闭后画面会上传云端用于多宠识别；你仍可随时在账户的隐私设置中重新开启。';
+        ? PF.t('privacy_desc_on', '开启后摄像头仅在本地识别宠物，画面不上传云端；App 只展示进食量等必要数据。')
+        : PF.t('privacy_desc_off', '关闭后画面会上传云端用于多宠识别；你仍可随时在账户的隐私设置中重新开启。');
     }
     if (psState) psState.textContent = privacyOn ? 'ON' : 'OFF';
-    if (psPreviewText) psPreviewText.textContent = privacyOn ? '本地识别中' : '云端识别中';
-    if (psStatus) psStatus.textContent = privacyOn ? '画面不上传云端' : '云端加密传输中';
+    if (psPreviewText) psPreviewText.textContent = privacyOn ? PF.t('detail_privacy_ps_local', '本地识别中') : PF.t('detail_privacy_ps_cloud', '云端识别中');
+    if (psStatus) psStatus.textContent = privacyOn ? PF.t('detail_privacy_ps_no_upload', '画面不上传云端') : PF.t('detail_privacy_ps_encrypted', '云端加密传输中');
   }
 
   if (privacySwitch) {
@@ -351,9 +373,9 @@
         privacyOn = !!(data.prefs && data.prefs.privacy_mode);
         PF.track('privacy_mode_toggle', { enabled: privacyOn });
         renderPrivacy();
-        PF.showToast(privacyOn ? '隐私模式已开启' : '隐私模式已关闭');
+        PF.showToast(privacyOn ? PF.t('privacy_toast_on', '隐私模式已开启') : PF.t('privacy_toast_off', '隐私模式已关闭'));
       } catch (err) {
-        PF.showToast(err.message || '保存失败');
+        PF.showToast(err.message || PF.t('js_save_failed', '保存失败'));
       } finally {
         privacySwitch.disabled = false;
       }

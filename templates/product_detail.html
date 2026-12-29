@@ -6,27 +6,27 @@
       data-product-id="{{ product.id }}"
       data-base-price="{{ product.price }}"
       data-default-color="{{ default_variant.color if default_variant else '' }}"
-      data-default-size="{{ default_variant.size if default_variant else '' }}">
+      data-default-size="{{ default_variant.size if default_variant else '' }}"
+      data-default-color-display="{{ color_display.get(default_variant.color, default_variant.color) if default_variant else '' }}">
   <div class="breadcrumb">
     <a href="{{ url_for('views.home') }}">{{ t.nav_home }}</a><span class="sep">/</span>
     <a href="{{ url_for('views.products', cat=product.category) }}">{{ t.detail_breadcrumb }}</a><span class="sep">/</span>{{ product.display_name }}
   </div>
 
   <div class="detail-grid">
-    <!-- ================= 左列 ================= -->
     <div class="col-left">
       <div class="gallery" id="gallery">
         <img id="heroImg" src="{{ gallery[0].img_url if gallery else product.img_url }}" alt="{{ product.display_name }}">
         {% if product.id == 1 %}
-        <button class="gallery-video-cta" id="galleryVideoCta" type="button" hidden>▶ 播放防卡粮慢动作</button>
+        <button class="gallery-video-cta" id="galleryVideoCta" type="button" hidden>{{ t.detail_play_kibble }}</button>
         {% endif %}
         {% if gallery|length > 1 %}
         <div class="thumbs" id="thumbs">
           {% for im in gallery %}
             {% if product.id == 1 and loop.last %}
-            <button class="thumb thumb-video" type="button" data-src="{{ im.img_url }}" data-video="1" aria-label="查看防卡粮慢动作视频">▶ 视频</button>
+            <button class="thumb thumb-video" type="button" data-src="{{ im.img_url }}" data-video="1" aria-label="{{ t.detail_video_aria }}">{{ t.detail_video }}</button>
             {% else %}
-            <button class="thumb {{ 'active' if loop.first else '' }}" type="button" data-src="{{ im.img_url }}" data-alt="{{ im.alt }}" aria-label="查看图片 {{ loop.index }}">
+            <button class="thumb {{ 'active' if loop.first else '' }}" type="button" data-src="{{ im.img_url }}" data-alt="{{ im.alt }}" aria-label="{{ t.detail_img_aria }} {{ loop.index }}">
               <img src="{{ im.img_url }}" alt="{{ im.alt }}">
             </button>
             {% endif %}
@@ -37,48 +37,48 @@
 
       {% if product.id == 1 %}
       <div class="card demo-card" id="kibbleDemoCard">
-        <h3>防卡粮慢动作演示</h3>
+        <h3>{{ t.detail_kibble_title }}</h3>
         <div class="demo-row">
           <div class="media-stage" id="kibbleStage">
-            <img class="bg" src="{{ url_for('static', filename='images/detail-demo.png') }}" alt="防卡粮慢动作演示画面" loading="lazy">
+            <img class="bg" src="{{ url_for('static', filename='images/detail-demo.png') }}" alt="{{ t.detail_kibble_alt }}" loading="lazy">
             <div class="kibble-flow" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
             <div class="media-frame">
-              <div class="media-topbar"><span class="media-tag"><i></i>慢动作 · 2×</span></div>
+              <div class="media-topbar"><span class="media-tag"><i></i>{{ t.detail_kibble_tag }}</span></div>
               <div>
-                <button class="media-play" id="kibblePlay" type="button"><span class="ico">▶</span><span class="lbl">播放防卡粮慢动作</span></button>
+                <button class="media-play" id="kibblePlay" type="button"><span class="ico">▶</span><span class="lbl">{{ t.detail_kibble_play }}</span></button>
               </div>
               <div>
-                <div class="media-status"><span id="kibbleStatus">点击播放，查看螺旋出粮全过程</span><span>0s – 4s</span></div>
+                <div class="media-status"><span id="kibbleStatus">{{ t.detail_kibble_status }}</span><span>0s – 4s</span></div>
                 <div class="media-progress"><i id="kibbleBar"></i></div>
               </div>
             </div>
           </div>
           <div class="cutaway">
             <div class="cutaway-txt">
-              <h4>结构剖面图</h4>
-              <p>电源 2A · 螺旋低速出粮，防卡粮结构</p>
+              <h4>{{ t.detail_cutaway_title }}</h4>
+              <p>{{ t.detail_cutaway_desc }}</p>
             </div>
-            <img src="{{ url_for('static', filename='images/detail-cutaway.png') }}" alt="内部结构剖面">
+            <img src="{{ url_for('static', filename='images/detail-cutaway.png') }}" alt="{{ t.detail_cutaway_alt }}">
           </div>
         </div>
       </div>
 
       <div class="card clean-card" id="cleanDemoCard">
-        <h3>易清洗 · 一键拆卸</h3>
+        <h3>{{ t.detail_clean_title }}</h3>
         <div class="clean-row">
           <div class="media-stage clean-demo-stage" id="cleanStage">
-            <img class="bg" src="{{ url_for('static', filename='images/detail-clean.png') }}" alt="一键拆卸可清洗结构" loading="lazy">
+            <img class="bg" src="{{ url_for('static', filename='images/detail-clean.png') }}" alt="{{ t.detail_clean_alt }}" loading="lazy">
             <div class="media-frame">
-              <div class="media-topbar"><span class="media-tag"><i></i>清洗演示</span></div>
-              <button class="media-play" id="cleanPlay" type="button"><span class="ico">▶</span><span class="lbl">播放拆卸清洗演示</span></button>
-              <div class="clean-step-text" id="cleanStatus">一键拆卸，粮仓可直接水洗</div>
+              <div class="media-topbar"><span class="media-tag"><i></i>{{ t.detail_clean_tag }}</span></div>
+              <button class="media-play" id="cleanPlay" type="button"><span class="ico">▶</span><span class="lbl">{{ t.detail_clean_play }}</span></button>
+              <div class="clean-step-text" id="cleanStatus">{{ t.detail_clean_status }}</div>
             </div>
           </div>
           <div>
-            <div class="clean-copy">一键拆卸，<br>轻松清洗</div>
+            <div class="clean-copy">{{ t.detail_clean_copy_1 }}<br>{{ t.detail_clean_copy_2 }}</div>
             <div class="clean-badge" style="margin-top:12px">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 2.8v6c0 4.6-3.2 7.9-7.5 9.2-4.3-1.3-7.5-4.6-7.5-9.2v-6L12 3z"/><path d="M8.8 12.2l2.2 2.2 4.2-4.4"/></svg>
-              洗碗机适用
+              {{ t.detail_dishwasher }}
             </div>
           </div>
         </div>
@@ -86,7 +86,7 @@
       {% endif %}
 
       <div class="card">
-        <h3>规格参数</h3>
+        <h3>{{ t.detail_specs }}</h3>
         <dl class="spec-grid">
           {% for label, value in spec_items %}
           <div class="spec-item"><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
@@ -96,12 +96,12 @@
 
       {% if product.id == 1 and addons %}
       <div class="addons-block">
-        <h3>配件加购</h3>
+        <h3>{{ t.detail_addons }}</h3>
         <div class="addons">
           {% for a in addons %}
-          <button class="addon" type="button" data-product-id="{{ a.id }}" data-name="{{ a.name }}" data-price="{{ a.price }}" data-img="{{ a.img_url }}" data-variant="加价购"{% if (a.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>
-            <img src="{{ a.img_url }}" alt="{{ a.name }}">
-            <span>{{ a.name }} · ${{ '%.2f'|format(a.price) }}{% if (a.stock|int) <= 0 %}（已售罄）{% endif %}</span>
+          <button class="addon" type="button" data-product-id="{{ a.id }}" data-name="{{ a.name }}" data-display-name="{{ a.display_name }}" data-price="{{ a.price }}" data-img="{{ a.img_url }}" data-variant="加价购"{% if (a.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>
+            <img src="{{ a.img_url }}" alt="{{ a.display_name }}">
+            <span>{{ a.display_name }} · ${{ '%.2f'|format(a.price) }}{% if (a.stock|int) <= 0 %} ({{ t.sold_out }}){% endif %}</span>
           </button>
           {% endfor %}
         </div>
@@ -109,7 +109,6 @@
       {% endif %}
     </div>
 
-    <!-- ================= 右列 ================= -->
     <div class="col-right">
       <div class="card buy-card" id="buyCard"
            data-default-color="{{ default_variant.color if default_variant else '' }}"
@@ -118,41 +117,41 @@
         <div class="price-row">
           <span class="price-now" id="priceNow">${{ '%.2f'|format(product.price) }}</span>
           {% if product.origin_price %}<span class="price-origin">${{ '%.2f'|format(product.origin_price) }}</span>{% endif %}
-          {% if off_shelf %}<span class="pill" style="background:#6B7280;color:#fff">已下架</span>
-          {% elif product.id == 1 %}<span class="pill">早鸟价 · {{ '立省 $' ~ ('%.2f'|format(product.origin_price - product.price)) if product.origin_price else '热销' }}</span>{% endif %}
-          <span class="stock" id="stockText">{% if off_shelf %}已下架，暂不可购买{% elif out_stock %}已售罄，补货中{% elif product.stock > 20 %}库存充足{% else %}仅剩 {{ product.stock }} 件{% endif %}</span>
+          {% if off_shelf %}<span class="pill" style="background:#6B7280;color:#fff">{{ t.off_shelf }}</span>
+          {% elif product.id == 1 %}<span class="pill">{{ t.detail_early_bird }}{{ (t.detail_save_prefix ~ ('%.2f'|format(product.origin_price - product.price))) if product.origin_price else t.detail_hot }}</span>{% endif %}
+          <span class="stock" id="stockText">{% if off_shelf %}{{ t.detail_status_off }}{% elif out_stock %}{{ t.detail_status_sold }}{% elif product.stock > 20 %}{{ t.detail_status_plenty }}{% else %}{{ t.detail_status_left }}{{ product.stock }}{{ t.detail_status_left_suffix }}{% endif %}</span>
         </div>
 
         {% if colors or sizes %}
-        <div class="opts" aria-label="选择颜色和容量">
+        <div class="opts" aria-label="{{ t.detail_opts_aria }}">
           {% for c in colors %}
-          <button class="opt-color {{ 'active' if c == default_variant.color else '' }}" type="button" data-color="{{ c }}" aria-pressed="{{ 'true' if c == default_variant.color else 'false' }}">
-            <span class="swatch" style="background:{{ '#36585d' if c == '深青绿' else '#f2f0ed' }}"></span>{{ c }}
+          <button class="opt-color {{ 'active' if c == default_variant.color else '' }}" type="button" data-color="{{ c }}" data-display="{{ color_display[c] }}" aria-pressed="{{ 'true' if c == default_variant.color else 'false' }}">
+            <span class="swatch" style="background:{{ '#36585d' if c == '深青绿' else '#f2f0ed' }}"></span><span class="opt-color-text">{{ color_display[c] }}</span>
           </button>
           {% endfor %}
           {% for s in sizes %}
-          <button class="opt-size {{ 'active' if s == default_variant.size else '' }}" type="button" data-size="{{ s }}" aria-pressed="{{ 'true' if s == default_variant.size else 'false' }}">{{ s }}</button>
+          <button class="opt-size {{ 'active' if s == default_variant.size else '' }}" type="button" data-size="{{ s }}" data-display="{{ s }}" aria-pressed="{{ 'true' if s == default_variant.size else 'false' }}">{{ s }}</button>
           {% endfor %}
         </div>
         {% endif %}
 
-        <p class="detail-desc">{{ product.description }}</p>
+        <p class="detail-desc">{{ product.display_description }}</p>
 
         <div class="actions">
-          <button class="btn-cart" id="addCart" type="button"{% if off_shelf or out_stock %} disabled aria-disabled="true"{% endif %}>{{ '已下架' if off_shelf else ('已售罄' if out_stock else t.detail_add_cart) }}</button>
-          <button class="btn-buy" id="buyNow" type="button"{% if off_shelf or out_stock %} disabled aria-disabled="true"{% endif %}>{{ '已下架' if off_shelf else ('已售罄' if out_stock else t.detail_buy_now) }}</button>
+          <button class="btn-cart" id="addCart" type="button"{% if off_shelf or out_stock %} disabled aria-disabled="true"{% endif %}>{{ t.off_shelf if off_shelf else (t.sold_out if out_stock else t.detail_add_cart) }}</button>
+          <button class="btn-buy" id="buyNow" type="button"{% if off_shelf or out_stock %} disabled aria-disabled="true"{% endif %}>{{ t.off_shelf if off_shelf else (t.sold_out if out_stock else t.detail_buy_now) }}</button>
         </div>
-        <div class="trust-row" aria-label="认证与隐私保障">
-          <span class="trust-chip-sm"><b>FCC</b> 认证</span>
-          <span class="trust-chip-sm"><b>FDA</b> 认证</span>
-          <span class="trust-chip-sm"><b>专利</b> US9988765</span>
-          <span class="trust-chip-sm"><b>端到端</b> 加密</span>
+        <div class="trust-row" aria-label="{{ t.detail_trust_aria }}">
+          <span class="trust-chip-sm"><b>{{ t.detail_trust_fcc }}</b> {{ t.detail_trust_certified }}</span>
+          <span class="trust-chip-sm"><b>{{ t.detail_trust_fda }}</b> {{ t.detail_trust_certified }}</span>
+          <span class="trust-chip-sm"><b>{{ t.detail_trust_patent }}</b> US9988765</span>
+          <span class="trust-chip-sm"><b>{{ t.detail_trust_e2e }}</b> {{ t.detail_trust_encrypted }}</span>
         </div>
       </div>
 
       <div class="right-grid">
         <div class="card">
-          <h3>核心卖点</h3>
+          <h3>{{ t.detail_selling_title }}</h3>
           <div class="mini-tiles">
             <div class="mini">
               <span class="ico" aria-hidden="true">
@@ -160,9 +159,9 @@
               </span>
               <div>
                 {% if product.id == 1 %}
-                <h4>AI 识别每只宠物</h4><p>逐餐识别面孔，记录每只吃了多少</p>
+                <h4>{{ t.detail_sell1_title }}</h4><p>{{ t.detail_sell1_desc }}</p>
                 {% else %}
-                <h4>定时定量</h4><p>按计划自动出粮，外出也放心</p>
+                <h4>{{ t.detail_sell_timer_title }}</h4><p>{{ t.detail_sell_timer_desc }}</p>
                 {% endif %}
               </div>
             </div>
@@ -172,9 +171,9 @@
               </span>
               <div>
                 {% if product.category == 'consumables' %}
-                <h4>密封保鲜</h4><p>独立密封包装，开袋后不易受潮</p>
+                <h4>{{ t.detail_sell_seal_title }}</h4><p>{{ t.detail_sell_seal_desc }}</p>
                 {% else %}
-                <h4>易拆清洗</h4><p>粮仓与食盆可拆下清洗，无死角</p>
+                <h4>{{ t.detail_sell_clean_title }}</h4><p>{{ t.detail_sell_clean_desc }}</p>
                 {% endif %}
               </div>
             </div>
@@ -183,7 +182,7 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 4v6c0 4.4-3.4 8-8 9-4.6-1-8-4.6-8-9V6l8-4Z"/><path d="m8.5 12 2.3 2.3 4.7-4.6"/></svg>
               </span>
               <div>
-                <h4>安心材质</h4><p>食品级接触材质，日常使用更放心</p>
+                <h4>{{ t.detail_sell_mat_title }}</h4><p>{{ t.detail_sell_mat_desc }}</p>
               </div>
             </div>
           </div>
@@ -191,43 +190,43 @@
 
         {% if product.id == 1 %}
         <div class="card privacy-card" id="privacyCard">
-          <h3>隐私模式</h3>
+          <h3>{{ t.detail_privacy_title }}</h3>
           <div class="privacy-panel">
             <div class="privacy-copy">
               <div class="switch-row">
-                <button class="switch" id="privacySwitch" type="button" role="switch" aria-checked="{{ 'true' if privacy_mode else 'false' }}" aria-label="隐私模式开关"></button>
-                <span class="switch-label" id="privacyLabel">{{ '已开启' if privacy_mode else '已关闭' }}</span>
+                <button class="switch" id="privacySwitch" type="button" role="switch" aria-checked="{{ 'true' if privacy_mode else 'false' }}" aria-label="{{ t.detail_privacy_switch_aria }}"></button>
+                <span class="switch-label" id="privacyLabel">{{ t.privacy_on if privacy_mode else t.privacy_off }}</span>
               </div>
-              <p id="privacyDesc">开启后摄像头仅在本地识别宠物，画面不上传云端；App 只展示进食量等必要数据。</p>
+              <p id="privacyDesc">{{ t.privacy_desc_on if privacy_mode else t.privacy_desc_off }}</p>
             </div>
             <div class="privacy-phone" aria-hidden="true">
               <div class="privacy-screen">
-                <div class="ps-head"><b>隐私模式</b><span id="psState">{{ 'ON' if privacy_mode else 'OFF' }}</span></div>
-                <div class="privacy-preview"><span class="cam"></span><span id="psPreviewText">{{ '本地识别中' if privacy_mode else '云端识别中' }}</span></div>
+                <div class="ps-head"><b>{{ t.detail_privacy_title }}</b><span id="psState">{{ 'ON' if privacy_mode else 'OFF' }}</span></div>
+                <div class="privacy-preview"><span class="cam"></span><span id="psPreviewText">{{ t.detail_privacy_ps_local if privacy_mode else t.detail_privacy_ps_cloud }}</span></div>
                 <div class="ps-line"></div>
                 <div class="ps-line short"></div>
-                <div class="ps-status" id="psStatus">{{ '画面不上传云端' if privacy_mode else '云端加密传输中' }}</div>
+                <div class="ps-status" id="psStatus">{{ t.detail_privacy_ps_no_upload if privacy_mode else t.detail_privacy_ps_encrypted }}</div>
               </div>
             </div>
           </div>
         </div>
 
         <div class="card" style="grid-column: 1 / -1">
-          <h3>App 操作演示</h3>
+          <h3>{{ t.detail_app_title }}</h3>
           <div class="app-demo" id="appDemo">
-            <img class="app-shot" src="{{ url_for('static', filename='images/app-all.png') }}" alt="App 界面：多宠数据、喂食计划、卡粮提醒" loading="lazy">
+            <img class="app-shot" src="{{ url_for('static', filename='images/app-all.png') }}" alt="{{ t.detail_app_alt }}" loading="lazy">
             <div class="app-demo-bar">
-              <button type="button" id="appPlay"><span class="ico">▶</span><span class="lbl">播放 App 操作演示</span></button>
-              <div class="app-demo-status" id="appStatus">点击播放，查看 <b>多宠数据</b> · 喂食计划 · 卡粮提醒</div>
+              <button type="button" id="appPlay"><span class="ico">▶</span><span class="lbl">{{ t.detail_app_play }}</span></button>
+              <div class="app-demo-status" id="appStatus">{{ t.detail_app_status }}</div>
             </div>
           </div>
-          <div class="app-labels" id="appLabels"><span class="active">多宠数据</span><span>喂食计划</span><span>卡粮提醒</span></div>
+          <div class="app-labels" id="appLabels"><span class="active">{{ t.detail_app_labels }}</span><span>{{ t.detail_app_label2 }}</span><span>{{ t.detail_app_label3 }}</span></div>
         </div>
         {% endif %}
 
         <div class="card review-card" id="reviewCard">
           <div class="review-head">
-            <h3>用户评价</h3>
+            <h3>{{ t.detail_reviews_title }}</h3>
             <div class="review-stars">
               {% for _ in range(5) %}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
               <b>{{ '%.1f'|format(product.rating) }} / 5</b>
@@ -237,51 +236,51 @@
             {% for rv in product.reviews %}
             <article class="review-item" data-review-id="{{ rv.id }}">
               <div class="review-item-top">
-                <strong class="review-item-author">{{ rv.author }}</strong>
-                <span class="review-item-stars" aria-label="评分 {{ rv.rating }} 分">
+                <strong class="review-item-author">{{ rv.display_author }}</strong>
+                <span class="review-item-stars" aria-label="{{ t.rating_prefix }}{{ rv.rating }}{{ t.rating_suffix }}">
                   {% for i in range(1, 6) %}<svg class="{{ 'on' if rv.rating >= i else '' }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
                 </span>
               </div>
-              <p class="review-item-text">{{ rv.text }}</p>
-              <div class="review-item-meta">{{ rv.location }}{% if rv.variant_label %} · {{ rv.variant_label }}{% endif %} · {{ rv.created_at }}</div>
+              <p class="review-item-text">{{ rv.display_text }}</p>
+              <div class="review-item-meta">{{ rv.display_location }}{% if rv.display_variant_label %} · {{ rv.display_variant_label }}{% endif %} · {{ rv.created_at }}</div>
             </article>
             {% else %}
-            <p class="review-empty" id="reviewEmpty">还没有评价，来做第一个评价的人吧。</p>
+            <p class="review-empty" id="reviewEmpty">{{ t.detail_reviews_empty }}</p>
             {% endfor %}
           </div>
           <div class="review-write">
-            <h4>发表评价</h4>
-            <div class="review-star-pick" id="reviewStarPick" role="radiogroup" aria-label="选择评分">
-              {% for i in range(1, 6) %}<button type="button" class="star-pick{{ ' active' if i == 5 else '' }}" data-star="{{ i }}" role="radio" aria-checked="{{ 'true' if i == 5 else 'false' }}" aria-label="{{ i }} 星">★</button>{% endfor %}
-              <span class="star-pick-label" id="reviewStarLabel">5 星</span>
+            <h4>{{ t.detail_review_write }}</h4>
+            <div class="review-star-pick" id="reviewStarPick" role="radiogroup" aria-label="{{ t.detail_review_pick_aria }}">
+              {% for i in range(1, 6) %}<button type="button" class="star-pick{{ ' active' if i == 5 else '' }}" data-star="{{ i }}" role="radio" aria-checked="{{ 'true' if i == 5 else 'false' }}" aria-label="{{ i }}{{ t.review_star_suffix }}">★</button>{% endfor %}
+              <span class="star-pick-label" id="reviewStarLabel">5{{ t.review_star_suffix }}</span>
             </div>
-            <textarea id="reviewText" rows="3" maxlength="1000" placeholder="说说你的使用体验（最多 1000 字）"></textarea>
+            <textarea id="reviewText" rows="3" maxlength="1000" placeholder="{{ t.detail_review_text_placeholder }}"></textarea>
             <div class="review-write-row">
               <span class="review-write-msg" id="reviewMsg" role="status" aria-live="polite"></span>
-              <button type="button" class="review-submit" id="reviewSubmit">发表评价</button>
+              <button type="button" class="review-submit" id="reviewSubmit">{{ t.detail_review_submit }}</button>
             </div>
             {% if not current_user %}
-            <p class="review-login-hint">发表评价前请先登录：<a href="/login?next=/products/{{ product.id }}">去登录</a></p>
+            <p class="review-login-hint">{{ t.detail_review_login_prefix }}<a href="/login?next=/products/{{ product.id }}">{{ t.detail_review_login_link }}</a></p>
             {% endif %}
           </div>
         </div>
 
         <div class="card faq-list">
-          <h3>常见问题</h3>
+          <h3>{{ t.detail_faq_title }}</h3>
           {% if product.id == 1 %}
-          <p><q>问：会卡粮吗？</q> 答：螺旋低速出粮配合红外感应，粮仓空了或出粮异常会在 App 提醒。</p>
-          <p><q>问：如何清洗？</q> 答：一键拆卸粮仓与食盆，可水洗，也支持放入洗碗机。</p>
-          <p><q>问：隐私如何保障？</q> 答：支持隐私模式，画面只在本地识别；数据传输采用端到端加密。</p>
+          <p><q>{{ t.detail_faq_q1 }}</q> {{ t.detail_faq_a1 }}</p>
+          <p><q>{{ t.detail_faq_q2 }}</q> {{ t.detail_faq_a2 }}</p>
+          <p><q>{{ t.detail_faq_q3 }}</q> {{ t.detail_faq_a3 }}</p>
           {% else %}
-          <p><q>问：适配 PurrFeeder 喂食器吗？</q> 答：主机与配件按型号匹配，下单前可在商品列表按品类筛选。</p>
-          <p><q>问：多久发货？</q> 答：北美海外仓 2–3 个工作日发货，发货后可在账户页查看物流追踪。</p>
+          <p><q>{{ t.detail_faq_q4 }}</q> {{ t.detail_faq_a4 }}</p>
+          <p><q>{{ t.detail_faq_q5 }}</q> {{ t.detail_faq_a5 }}</p>
           {% endif %}
         </div>
 
         <div class="card ship-card">
-          <h3>物流与退换</h3>
-          <p><b>物流：</b>北美直邮 5–7 个工作日，海外仓 2–3 个工作日；发货后可在账户页查看物流追踪。</p>
-          <p><b>退换：</b>30 天无理由退换，两年质保。<a href="{{ url_for('views.policy') }}#returns">查看退换政策</a></p>
+          <h3>{{ t.detail_ship_title }}</h3>
+          <p><b>{{ t.detail_ship_logistics_label }}</b>{{ t.detail_ship_logistics }}</p>
+          <p><b>{{ t.detail_ship_returns_label }}</b>{{ t.detail_ship_returns }}<a href="{{ url_for('views.policy') }}#returns">{{ t.detail_ship_policy }}</a></p>
         </div>
       </div>
     </div>

@@ -1,227 +1,221 @@
 {% extends 'base.html' %}
 {% block content %}
 <main class="container">
-  <!-- 未登录引导 -->
   <section class="acct-gate" id="acctGate" {{ 'hidden' if current_user else '' }}>
-    <span class="eyebrow">我的账户</span>
-    <h1>登录后查看你的订单与设置</h1>
-    <p>登录即可查看订单与物流、提交退换或保修申请、保存收货地址，并管理隐私模式与邮件订阅。还没有账户？注册只需 30 秒。</p>
+    <span class="eyebrow">{{ t.account_eyebrow }}</span>
+    <h1>{{ t.account_gate_title }}</h1>
+    <p>{{ t.account_gate_desc }}</p>
     <div class="acct-gate-actions">
-      <a class="primary" href="{{ url_for('views.login', next='/account') }}">立即登录</a>
-      <a class="ghost" href="{{ url_for('views.login', next='/account') }}#register">注册新账户</a>
+      <a class="primary" href="{{ url_for('views.login', next='/account') }}">{{ t.account_gate_login }}</a>
+      <a class="ghost" href="{{ url_for('views.login', next='/account') }}#register">{{ t.account_gate_register }}</a>
     </div>
   </section>
 
-  <!-- 已登录 -->
   <div class="acct-layout" id="acctApp" {{ '' if current_user else 'hidden' }}>
     <aside class="acct-side">
       <div class="acct-user">
-        <span class="acct-avatar" id="acctAvatar" aria-hidden="true">{{ (current_user.name or '用')[0] if current_user else '用' }}</span>
+        <span class="acct-avatar" id="acctAvatar" aria-hidden="true">{{ ((current_user.name or t.account_avatar_fallback)[:1]) if current_user else t.account_avatar_fallback }}</span>
         <div>
           <b id="acctName">{{ current_user.name if current_user else '—' }}</b>
           <small id="acctEmail">{{ current_user.email if current_user else '—' }}</small>
         </div>
       </div>
-      <nav class="acct-nav" aria-label="账户导航">
-        <a href="#orders" class="active">订单与物流追踪</a>
-        <a href="#returns">退换与保修申请</a>
-        <a href="#address">地址与支付方式</a>
-        <a href="#privacy">隐私设置</a>
+      <nav class="acct-nav" aria-label="{{ t.account_nav_aria }}">
+        <a href="#orders" class="active">{{ t.account_nav_orders }}</a>
+        <a href="#returns">{{ t.account_nav_returns }}</a>
+        <a href="#address">{{ t.account_nav_address }}</a>
+        <a href="#privacy">{{ t.account_nav_privacy }}</a>
       </nav>
-      <button class="acct-logout" id="acctLogout" type="button">退出登录</button>
+      <button class="acct-logout" id="acctLogout" type="button">{{ t.account_logout }}</button>
     </aside>
 
     <div class="acct-main">
-      <!-- 订单（后端渲染） -->
       <section class="acct-panel" id="orders">
-        <h2>订单与物流追踪</h2>
-        <p class="sub">这里显示当前账户名下的订单；发货后会同步物流单号与配送进度（演示）。</p>
+        <h2>{{ t.account_orders_title }}</h2>
+        <p class="sub">{{ t.account_orders_sub }}</p>
         <div id="ordersList">
           {% if orders %}
             {% for o in orders %}
             <article class="order-card{{ ' is-unpaid' if o.unpaid else '' }}" data-order-no="{{ o.order_no }}" data-status="{{ o.status }}" data-pay-status="{{ o.payStatus or '' }}">
               <div class="order-head">
-                <b>订单 {{ o.order_no }}</b>
-                <span class="order-status{{ ' pending' if o.unpaid else (' cancelled' if o.cancelled else '') }}">{{ o.status }}</span>
-                {% if o.after_sale_status %}<span class="order-status" style="background:#FFF4E5;color:#8A4B12">{{ '售后：已退款' if o.after_sale_status == '已退款' else ('售后：已通过（退款处理中）' if o.after_sale_status == '已通过' else ('售后：已驳回' if o.after_sale_status == '已驳回' else '售后：' ~ o.after_sale_status)) }}</span>{% endif %}
+                <b>{{ t.account_order_prefix }}{{ o.order_no }}</b>
+                <span class="order-status{{ ' pending' if o.unpaid else (' cancelled' if o.cancelled else '') }}">{{ o.display_status }}</span>
+                {% if o.after_sale_status %}<span class="order-status" style="background:#FFF4E5;color:#8A4B12">{{ t.after_sale_prefix }}{{ t.after_sale_refunded if o.after_sale_status == '已退款' else (t.after_sale_approved if o.after_sale_status == '已通过' else (t.after_sale_rejected if o.after_sale_status == '已驳回' else (t.after_sale_pending if o.after_sale_status == '待审核' else o.after_sale_status))) }}</span>{% endif %}
                 <span>{{ o.created_at[:16] if o.created_at else '' }}</span>
               </div>
               <ul class="order-items">
                 {% for it in o['items'] %}
-                <li><span>{{ it.name }}{% if it.variant %} · {{ it.variant }}{% endif %} × {{ it.qty }}</span><span>${{ '%.2f'|format(it.line_total) }}</span></li>
+                <li><span>{{ it.display_name }}{% if it.display_variant %} · {{ it.display_variant }}{% endif %} × {{ it.qty }}</span><span>${{ '%.2f'|format(it.line_total) }}</span></li>
                 {% endfor %}
               </ul>
               <div class="order-money">
-                <span>小计 ${{ '%.2f'|format(o.subtotal) }}</span>
-                {% if o.discount and o.discount > 0 %}<span class="order-discount">优惠 -${{ '%.2f'|format(o.discount) }}{% if o.coupon_code %}（{{ o.coupon_code }}）{% endif %}</span>{% endif %}
-                <span class="order-paid">实付 <b>${{ '%.2f'|format(o.total) }}</b></span>
+                <span>{{ t.cart_subtotal }} ${{ '%.2f'|format(o.subtotal) }}</span>
+                {% if o.discount and o.discount > 0 %}<span class="order-discount">{{ t.cart_discount }} -${{ '%.2f'|format(o.discount) }}{% if o.coupon_code %}（{{ o.coupon_code }}）{% endif %}</span>{% endif %}
+                <span class="order-paid">{{ t.account_paid }} <b>${{ '%.2f'|format(o.total) }}</b></span>
               </div>
               <div class="order-foot">
-                <span>{{ o.payment_name }}{% if o.pay_channel_name and o.pay_channel_name != o.payment_name %} · {{ o.pay_channel_name }}{% endif %}{% if o.email %} · {{ o.email }}{% endif %}</span>
+                <span>{{ o.display_payment_name }}{% if o.display_pay_channel_name and o.display_pay_channel_name != o.display_payment_name %} · {{ o.display_pay_channel_name }}{% endif %}{% if o.email %} · {{ o.email }}{% endif %}</span>
                 <b>${{ '%.2f'|format(o.total) }}</b>
               </div>
               {% if o.unpaid %}
               <div class="order-pay-actions">
-                <a class="order-pay-btn" href="{{ url_for('views.cashier', order_no=o.order_no) }}">去支付</a>
-                <button class="order-cancel-btn" type="button" data-order-cancel="{{ o.order_no }}">取消订单</button>
-                <span class="order-pay-tip">订单已预扣库存，请尽快完成支付；取消订单会释放库存。</span>
+                <a class="order-pay-btn" href="{{ url_for('views.cashier', order_no=o.order_no) }}">{{ t.account_pay_now }}</a>
+                <button class="order-cancel-btn" type="button" data-order-cancel="{{ o.order_no }}">{{ t.account_cancel_order }}</button>
+                <span class="order-pay-tip">{{ t.account_unpaid_tip }}</span>
               </div>
               {% endif %}
-              <div class="timeline" aria-label="物流进度">
-                {% for name in ['已下单', '已发货', '运输中', '已签收'] %}
+              <div class="timeline" aria-label="{{ t.account_timeline_aria }}">
+                {% for name in [t.tl_placed, t.tl_shipped, t.tl_transit, t.tl_delivered] %}
                 <div class="tl-step {{ 'done' if loop.index0 <= o.status_index else '' }}">{{ name }}</div>
                 {% endfor %}
               </div>
               <div class="order-track">
-                {% if o.status_index >= 1 %}物流单号：{{ o.tracking_no }}{% if o.shipping_carrier %} · {{ o.shipping_carrier }}{% endif %}{% else %}发货后将生成物流单号并同步到这里（演示）{% endif %}
+                {% if o.status_index >= 1 %}{{ t.account_tracking_no }}{{ o.tracking_no }}{% if o.shipping_carrier %} · {{ o.shipping_carrier }}{% endif %}{% else %}{{ t.account_no_tracking }}{% endif %}
               </div>
-              {% if o.after_sale_note %}<div class="order-track">售后审核备注：{{ o.after_sale_note }}</div>{% endif %}
+              {% if o.after_sale_note %}<div class="order-track">{{ t.account_after_sale_note }}{{ o.after_sale_note }}</div>{% endif %}
             </article>
             {% endfor %}
           {% else %}
             <div class="acct-empty">
-              <b>还没有订单</b><br>
-              去挑一台喂食器，下单后就能在这里查看订单与物流进度。
-              <br><a href="{{ url_for('views.products') }}">去逛逛产品</a>
+              <b>{{ t.account_no_orders_title }}</b><br>
+              {{ t.account_no_orders_desc }}
+              <br><a href="{{ url_for('views.products') }}">{{ t.account_shop }}</a>
             </div>
           {% endif %}
         </div>
       </section>
 
-      <!-- 退换保修 -->
       <section class="acct-panel" id="returns">
-        <h2>退换与保修申请</h2>
-        <p class="sub">30 天无理由退换，两年质保。提交后客服会在 1–2 个工作日内审核，详见 <a href="{{ url_for('views.policy') }}#returns" style="color:var(--ink);text-decoration:underline">退换政策</a>。</p>
+        <h2>{{ t.account_returns_title }}</h2>
+        <p class="sub">{{ t.account_returns_sub_1 }}<a href="{{ url_for('views.policy') }}#returns" style="color:var(--ink);text-decoration:underline">{{ t.account_returns_link }}</a>{{ t.account_returns_sub_2 }}</p>
         <form class="acct-form" id="returnForm" novalidate>
           <div class="field">
-            <label for="returnOrder">订单号 <em>*</em></label>
+            <label for="returnOrder">{{ t.account_return_order }} <em>*</em></label>
             <select id="returnOrder">
               {% if orders %}
                 {% for o in orders if not o.unpaid and not o.cancelled %}
-                <option value="{{ o.order_no }}">{{ o.order_no }}（${{ '%.2f'|format(o.total) }} · {{ o.status }}）</option>
+                <option value="{{ o.order_no }}">{{ o.order_no }}{{ t.account_return_paren_open }}${{ '%.2f'|format(o.total) }} · {{ o.display_status }}{{ t.account_return_paren_close }}</option>
                 {% endfor %}
               {% else %}
-                <option value="">暂无订单，请先下单</option>
+                <option value="">{{ t.account_return_no_order }}</option>
               {% endif %}
             </select>
           </div>
           <div class="field">
-            <label for="returnType">申请类型 <em>*</em></label>
+            <label for="returnType">{{ t.account_return_type }} <em>*</em></label>
             <select id="returnType">
-              <option value="退货">退货（30 天内无理由）</option>
-              <option value="换货">换货</option>
-              <option value="保修">两年质保维修</option>
+              <option value="退货">{{ t.return_type_return }}</option>
+              <option value="换货">{{ t.return_type_exchange }}</option>
+              <option value="保修">{{ t.return_type_warranty }}</option>
             </select>
           </div>
           <div class="field full">
-            <label for="returnReason">申请原因 <em>*</em></label>
-            <textarea id="returnReason" placeholder="请简要描述问题，例如：出粮口偶尔卡粮 / 想更换颜色 / 不再需要"></textarea>
+            <label for="returnReason">{{ t.account_return_reason }} <em>*</em></label>
+            <textarea id="returnReason" placeholder="{{ t.account_return_reason_ph }}"></textarea>
           </div>
-          <div class="actions"><button class="acct-btn" type="submit" id="returnSubmit">提交申请</button></div>
+          <div class="actions"><button class="acct-btn" type="submit" id="returnSubmit">{{ t.account_return_submit }}</button></div>
         </form>
         <div class="return-list" id="returnsList">
           {% if returns %}
             {% for r in returns %}
             <div class="return-item" data-return-id="{{ r.return_no }}" data-order-id="{{ r.order_no }}">
-              <b>{{ r.return_no }}</b> · {{ r.type }} · <span style="color:var(--ink);font-weight:700">{{ r.status }}{% if r.status == '已通过' %}（退款处理中）{% endif %}</span><br>
-              订单 {{ r.order_no }} · {{ r.created_at[:16] if r.created_at else '' }}<br>
-              原因：{{ r.reason }}{% if r.review_note %}<br>审核备注：{{ r.review_note }}{% endif %}
+              <b>{{ r.return_no }}</b> · {{ r.display_type }} · <span style="color:var(--ink);font-weight:700">{{ r.display_status }}{% if r.status == '已通过' %}{{ t.return_processing }}{% endif %}</span><br>
+              {{ t.account_order_prefix }}{{ r.order_no }} · {{ r.created_at[:16] if r.created_at else '' }}<br>
+              {{ t.account_return_reason_label }}{{ r.reason }}{% if r.review_note %}<br>{{ t.account_return_note }}{{ r.review_note }}{% endif %}
             </div>
             {% endfor %}
           {% else %}
-            <div class="acct-empty" style="margin-top:12px">暂无退换或保修申请。</div>
+            <div class="acct-empty" style="margin-top:12px">{{ t.account_no_returns }}</div>
           {% endif %}
         </div>
       </section>
 
-      <!-- 地址与支付 -->
       <section class="acct-panel" id="address">
-        <h2>地址与支付方式</h2>
-        <p class="sub">保存的地址会在下次结算时自动回填；支付方式仅记录你的偏好，演示环境不会扣款。</p>
+        <h2>{{ t.account_address_title }}</h2>
+        <p class="sub">{{ t.account_address_sub }}</p>
         <form class="acct-form" id="acctAddressForm" novalidate>
           <div class="field">
-            <label for="fName">姓名 <em>*</em></label>
-            <input id="fName" type="text" placeholder="收货人姓名" autocomplete="name" value="{{ address.fName|default('') }}">
+            <label for="fName">{{ t.f_name }} <em>*</em></label>
+            <input id="fName" type="text" placeholder="{{ t.ph_name }}" autocomplete="name" value="{{ address.fName|default('') }}">
           </div>
           <div class="field">
-            <label for="fPhone">电话 <em>*</em></label>
-            <input id="fPhone" type="tel" placeholder="联系电话" autocomplete="tel" value="{{ address.fPhone|default('') }}">
+            <label for="fPhone">{{ t.f_phone }} <em>*</em></label>
+            <input id="fPhone" type="tel" placeholder="{{ t.ph_phone }}" autocomplete="tel" value="{{ address.fPhone|default('') }}">
           </div>
           <div class="field full">
-            <label for="fEmail">邮箱 <em>*</em></label>
+            <label for="fEmail">{{ t.f_email }} <em>*</em></label>
             <input id="fEmail" type="email" placeholder="name@example.com" autocomplete="email" value="{{ address.fEmail|default('') }}">
           </div>
           <div class="field">
-            <label for="fCountry">国家 / 地区</label>
+            <label for="fCountry">{{ t.f_country }}</label>
             <select id="fCountry" autocomplete="country-name">
-              <option value="美国" {{ 'selected' if address.fCountry|default('美国') != '加拿大' else '' }}>美国</option>
-              <option value="加拿大" {{ 'selected' if address.fCountry|default('') == '加拿大' else '' }}>加拿大</option>
+              <option value="美国" {{ 'selected' if address.fCountry|default('美国') != '加拿大' else '' }}>{{ t.opt_us }}</option>
+              <option value="加拿大" {{ 'selected' if address.fCountry|default('') == '加拿大' else '' }}>{{ t.opt_ca }}</option>
             </select>
           </div>
           <div class="field">
-            <label for="fState">州 / 省 <em>*</em></label>
-            <input id="fState" type="text" placeholder="如 California / 安大略省" autocomplete="address-level1" value="{{ address.fState|default('') }}">
+            <label for="fState">{{ t.f_state }} <em>*</em></label>
+            <input id="fState" type="text" placeholder="{{ t.acct_ph_state }}" autocomplete="address-level1" value="{{ address.fState|default('') }}">
           </div>
           <div class="field">
-            <label for="fCity">城市 <em>*</em></label>
-            <input id="fCity" type="text" placeholder="输入城市" autocomplete="address-level2" value="{{ address.fCity|default('') }}">
+            <label for="fCity">{{ t.f_city }} <em>*</em></label>
+            <input id="fCity" type="text" placeholder="{{ t.ph_city }}" autocomplete="address-level2" value="{{ address.fCity|default('') }}">
           </div>
           <div class="field">
-            <label for="fZip">邮编 <em>*</em></label>
-            <input id="fZip" type="text" placeholder="输入邮编" autocomplete="postal-code" value="{{ address.fZip|default('') }}">
+            <label for="fZip">{{ t.f_zip }} <em>*</em></label>
+            <input id="fZip" type="text" placeholder="{{ t.ph_zip }}" autocomplete="postal-code" value="{{ address.fZip|default('') }}">
           </div>
           <div class="field full">
-            <label for="fAddr">详细地址 <em>*</em></label>
-            <input id="fAddr" type="text" placeholder="街道、门牌号、公寓/单元" autocomplete="street-address" value="{{ address.fAddr|default('') }}">
+            <label for="fAddr">{{ t.f_addr }} <em>*</em></label>
+            <input id="fAddr" type="text" placeholder="{{ t.ph_addr }}" autocomplete="street-address" value="{{ address.fAddr|default('') }}">
           </div>
           <div class="field full">
-            <label>常用支付方式</label>
-            <div class="pay-pref" role="radiogroup" aria-label="常用支付方式">
+            <label>{{ t.account_pay_pref }}</label>
+            <div class="pay-pref" role="radiogroup" aria-label="{{ t.account_pay_pref }}">
               {% set cur_pay = prefs.pay_pref|default('wechat') if prefs.pay_pref|default('paypal') in ['wechat', 'alipay', 'paypal'] else 'wechat' %}
-              <label><input type="radio" name="payPref" value="wechat" {{ 'checked' if cur_pay == 'wechat' else '' }}> 微信支付</label>
-              <label><input type="radio" name="payPref" value="alipay" {{ 'checked' if cur_pay == 'alipay' else '' }}> 支付宝支付</label>
+              <label><input type="radio" name="payPref" value="wechat" {{ 'checked' if cur_pay == 'wechat' else '' }}> {{ t.pay_wechat }}</label>
+              <label><input type="radio" name="payPref" value="alipay" {{ 'checked' if cur_pay == 'alipay' else '' }}> {{ t.pay_alipay }}</label>
               <label><input type="radio" name="payPref" value="paypal" {{ 'checked' if cur_pay == 'paypal' else '' }}> PayPal</label>
             </div>
           </div>
-          <div class="actions"><button class="acct-btn" type="submit" id="addressSubmit">保存地址与偏好</button></div>
+          <div class="actions"><button class="acct-btn" type="submit" id="addressSubmit">{{ t.account_save }}</button></div>
           <div class="form-msg" id="addressMsg" role="status" aria-live="polite"></div>
         </form>
       </section>
 
-      <!-- 隐私设置 -->
       <section class="acct-panel" id="privacy">
-        <h2>隐私设置</h2>
-        <p class="sub">控制摄像头识别方式、邮件订阅与 Cookie 偏好。更多说明见 <a href="{{ url_for('views.policy') }}#privacy" style="color:var(--ink);text-decoration:underline">隐私政策</a>。</p>
+        <h2>{{ t.account_privacy_title }}</h2>
+        <p class="sub">{{ t.account_privacy_sub_1 }}<a href="{{ url_for('views.policy') }}#privacy" style="color:var(--ink);text-decoration:underline">{{ t.account_privacy_link }}</a>{{ t.account_privacy_sub_2 }}</p>
 
         <div class="setting-row">
           <div>
-            <h3>隐私模式</h3>
-            <p id="acctPrivacyDesc">开启后摄像头画面只在设备本地识别，不上传云端。可在 <a href="{{ url_for('views.product_detail', product_id=1) }}#privacyCard">详情页隐私模式演示</a> 查看效果。</p>
+            <h3>{{ t.account_privacy_mode }}</h3>
+            <p id="acctPrivacyDesc">{{ t.account_privacy_desc_1 }}<a href="{{ url_for('views.product_detail', product_id=1) }}#privacyCard">{{ t.account_privacy_demo }}</a>{{ t.account_privacy_desc_2 }}</p>
           </div>
           <div class="setting-ctl">
-            <span id="acctPrivacyLabel">{{ '已开启' if prefs.privacy_mode else '已关闭' }}</span>
-            <button class="switch" id="acctPrivacySwitch" type="button" role="switch" aria-checked="{{ 'true' if prefs.privacy_mode else 'false' }}" aria-label="隐私模式开关"></button>
+            <span id="acctPrivacyLabel">{{ t.privacy_on if prefs.privacy_mode else t.privacy_off }}</span>
+            <button class="switch" id="acctPrivacySwitch" type="button" role="switch" aria-checked="{{ 'true' if prefs.privacy_mode else 'false' }}" aria-label="{{ t.account_privacy_switch_aria }}"></button>
           </div>
         </div>
 
         <div class="setting-row">
           <div>
-            <h3>早鸟通知与邮件订阅</h3>
-            <p id="acctSubDesc">订阅后第一时间收到发货进度、补货通知与多宠喂养小贴士，可随时取消。</p>
+            <h3>{{ t.account_sub_title }}</h3>
+            <p id="acctSubDesc">{{ t.account_sub_desc }}</p>
           </div>
           <div class="setting-ctl">
-            <span id="acctSubLabel">{{ '已订阅' if subscription else '未订阅' }}</span>
-            <button class="switch" id="acctSubSwitch" type="button" role="switch" aria-checked="{{ 'true' if subscription else 'false' }}" aria-label="邮件订阅开关"></button>
+            <span id="acctSubLabel">{{ t.subscribed if subscription else t.unsubscribed }}</span>
+            <button class="switch" id="acctSubSwitch" type="button" role="switch" aria-checked="{{ 'true' if subscription else 'false' }}" aria-label="{{ t.account_sub_switch_aria }}"></button>
           </div>
         </div>
 
         <div class="setting-row">
           <div>
-            <h3>Cookie 偏好</h3>
-            <p>重新选择接受全部 Cookie，或仅保留购物车与登录所必需的 Cookie。</p>
+            <h3>{{ t.account_cookie_title }}</h3>
+            <p>{{ t.account_cookie_desc }}</p>
           </div>
           <div class="setting-ctl">
-            <button class="acct-btn ghost" id="acctCookieBtn" type="button">重新设置</button>
+            <button class="acct-btn ghost" id="acctCookieBtn" type="button">{{ t.account_cookie_reset }}</button>
           </div>
         </div>
       </section>

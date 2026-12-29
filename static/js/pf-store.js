@@ -16,6 +16,13 @@
     });
   }
 
+  function t(key, fallback) {
+    const dict = BOOT.i18n || BOOT.t || {};
+    const val = dict[key];
+    if (val === undefined || val === null || val === '') return fallback === undefined ? key : fallback;
+    return val;
+  }
+
   function money(v) {
     return '$' + (Math.round(Number(v || 0) * 100) / 100).toFixed(2);
   }
@@ -35,7 +42,7 @@
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     if (!res.ok || (data && data.ok === false)) {
-      const msg = (data && data.error) || ('请求失败（' + res.status + '）');
+      const msg = (data && data.error) || (t('js_request_failed_prefix', '请求失败（') + res.status + t('js_request_failed_suffix', '）'));
       const err = new Error(msg);
       err.status = res.status;
       throw err;
@@ -76,8 +83,10 @@
       return {
         id: it.product_id,
         cart_item_id: it.id,
-        name: it.name,
+        name: it.display_name || it.name,
+        display_name: it.display_name || it.name,
         variant: it.variant,
+        display_variant: it.display_variant || it.variant,
         price: it.price,
         img: it.img,
         img_url: it.img_url,
@@ -100,7 +109,7 @@
       return Number(it.product_id) === Number(payload.product_id) && (it.variant || '') === (payload.variant || '');
     });
     window.dispatchEvent(new CustomEvent('pf:cart-change', { detail: data.cart }));
-    return { cart: data.cart, item_name: added ? added.name : '' };
+    return { cart: data.cart, item_name: added ? (added.display_name || added.name) : '' };
   }
 
   function resolveCartItem(key) {
@@ -122,7 +131,7 @@
 
   async function setQty(key, qty) {
     const item = resolveCartItem(key);
-    if (!item) throw new Error('购物车商品不存在');
+    if (!item) throw new Error(t('js_cart_item_missing', '购物车商品不存在'));
     const data = await api('/api/cart/items/' + item.id, { method: 'PATCH', body: { qty: qty } });
     setCart(data.cart);
     window.dispatchEvent(new CustomEvent('pf:cart-change', { detail: data.cart }));
@@ -189,12 +198,12 @@
 
   function cookieConsentMarkup() {
     return '<div class="cookie-card" role="dialog" aria-modal="false" aria-labelledby="cookieTitle">' +
-      '<div class="cookie-copy"><strong id="cookieTitle">我们重视你的隐私</strong>' +
-      '<p>我们使用 Cookie 来记住购物车、分析流量并改善体验。你可以接受全部 Cookie，或只保留网站运行所必需的必要 Cookie。</p></div>' +
+      '<div class="cookie-copy"><strong id="cookieTitle">' + esc(t('js_cookie_title', '我们重视你的隐私')) + '</strong>' +
+      '<p>' + esc(t('js_cookie_text', '我们使用 Cookie 来记住购物车、分析流量并改善体验。你可以接受全部 Cookie，或只保留网站运行所必需的必要 Cookie。')) + '</p></div>' +
       '<div class="cookie-actions">' +
-        '<button type="button" class="cookie-btn ghost" data-cookie="essential">仅必要</button>' +
-        '<button type="button" class="cookie-btn primary" data-cookie="all">全部接受</button>' +
-        '<a class="cookie-link" href="/policy#cookies">隐私政策</a>' +
+        '<button type="button" class="cookie-btn ghost" data-cookie="essential">' + esc(t('js_cookie_essential', '仅必要')) + '</button>' +
+        '<button type="button" class="cookie-btn primary" data-cookie="all">' + esc(t('js_cookie_all', '全部接受')) + '</button>' +
+        '<a class="cookie-link" href="/policy#cookies">' + esc(t('js_cookie_policy', '隐私政策')) + '</a>' +
       '</div></div>';
   }
 
@@ -216,9 +225,9 @@
           const data = await api('/api/preferences', { method: 'PUT', body: { cookie_choice: val } });
           state.prefs = data.prefs || state.prefs;
           banner.remove();
-          showToast(val === 'all' ? '已接受全部 Cookie' : '已保存：仅必要 Cookie');
+          showToast(val === 'all' ? t('js_cookie_all_saved', '已接受全部 Cookie') : t('js_cookie_essential_saved', '已保存：仅必要 Cookie'));
         } catch (err) {
-          showToast(err.message || '保存失败');
+          showToast(err.message || t('js_save_failed', '保存失败'));
         }
       });
     }
@@ -261,6 +270,7 @@
 
   window.PF = {
     api: api,
+    t: t,
     esc: esc,
     money: money,
     showToast: showToast,

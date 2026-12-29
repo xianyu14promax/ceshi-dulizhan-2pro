@@ -41,7 +41,7 @@
         window.location.href = '/';
       } catch (err) {
         logoutBtn.disabled = false;
-        PF.showToast(err.message || '退出失败');
+        PF.showToast(err.message || PF.t('js_logout_failed', '退出失败'));
       }
     });
   }
@@ -53,19 +53,19 @@
       const btn = e.target.closest('[data-order-cancel]');
       if (!btn || btn.disabled) return;
       const orderNo = btn.dataset.orderCancel;
-      if (!window.confirm('确定取消订单 ' + orderNo + ' 吗？取消后会释放预扣库存，需要重新下单。')) return;
+      if (!window.confirm(PF.t('js_cancel_confirm_prefix', '确定取消订单 ') + orderNo + PF.t('js_cancel_confirm_suffix', ' 吗？取消后会释放预扣库存，需要重新下单。'))) return;
       btn.disabled = true;
       const original = btn.textContent;
-      btn.textContent = '取消中…';
+      btn.textContent = PF.t('js_cancelling', '取消中…');
       try {
         const data = await PF.api('/api/orders/' + encodeURIComponent(orderNo) + '/cancel', { method: 'POST', body: {} });
-        PF.showToast(data.alreadyCancelled ? '订单已是取消状态' : '订单已取消，库存已释放');
+        PF.showToast(data.alreadyCancelled ? PF.t('js_already_cancelled', '订单已是取消状态') : PF.t('js_cancelled_ok', '订单已取消，库存已释放'));
         if (window.location.hash !== '#orders') window.location.hash = '#orders';
         setTimeout(function () { window.location.reload(); }, 500);
       } catch (err) {
         btn.disabled = false;
         btn.textContent = original;
-        PF.showToast(err.message || '取消订单失败');
+        PF.showToast(err.message || PF.t('js_cancel_failed', '取消订单失败'));
       }
     });
   }
@@ -83,14 +83,14 @@
       orderEl.classList.toggle('invalid', !orderNo);
       reasonEl.classList.toggle('invalid', reason.length < 4);
       if (!orderNo || reason.length < 4) {
-        PF.showToast('请选择订单并填写不少于 4 个字的申请原因');
+        PF.showToast(PF.t('js_return_validate', '请选择订单并填写不少于 4 个字的申请原因'));
         if (!orderNo) orderEl.focus(); else reasonEl.focus();
         return;
       }
       const btn = $('returnSubmit');
       btn.disabled = true;
       const original = btn.textContent;
-      btn.textContent = '提交中…';
+      btn.textContent = PF.t('js_submitting', '提交中…');
       try {
         const data = await PF.api('/api/returns', {
           method: 'POST',
@@ -101,14 +101,14 @@
         const empty = box.querySelector('.acct-empty');
         if (empty) empty.remove();
         box.insertAdjacentHTML('afterbegin',
-          '<div class="return-item"><b>' + PF.esc(r.return_no) + '</b> · ' + PF.esc(r.type) +
-          ' · <span style="color:var(--ink);font-weight:700">' + PF.esc(r.status) + '</span><br>' +
-          '订单 ' + PF.esc(r.order_no || orderNo) + ' · ' + PF.esc((r.created_at || '').slice(0, 16)) + '<br>' +
-          '原因：' + PF.esc(r.reason) + '</div>');
+          '<div class="return-item"><b>' + PF.esc(r.return_no) + '</b> · ' + PF.esc(r.display_type || r.type) +
+          ' · <span style="color:var(--ink);font-weight:700">' + PF.esc(r.display_status || r.status) + (r.status === '已通过' ? PF.t('js_return_processing', '（退款处理中）') : '') + '</span><br>' +
+          PF.t('js_return_order_prefix', '订单 ') + PF.esc(r.order_no || orderNo) + ' · ' + PF.esc((r.created_at || '').slice(0, 16)) + '<br>' +
+          PF.t('js_return_reason_prefix', '原因：') + PF.esc(r.reason) + '</div>');
         reasonEl.value = '';
-        PF.showToast('申请已提交：' + r.return_no);
+        PF.showToast(PF.t('js_return_submitted', '申请已提交：') + r.return_no);
       } catch (err) {
-        PF.showToast(err.message || '提交失败');
+        PF.showToast(err.message || PF.t('js_submit_failed', '提交失败'));
       } finally {
         btn.disabled = false;
         btn.textContent = original;
@@ -142,7 +142,7 @@
         if (!ok && !firstBad) firstBad = $(id);
       });
       if (firstBad) {
-        msg.textContent = '请检查带 * 的必填信息（邮箱与电话需格式正确）';
+        msg.textContent = PF.t('js_required_check', '请检查带 * 的必填信息（邮箱与电话需格式正确）');
         firstBad.focus();
         return;
       }
@@ -151,15 +151,15 @@
       const btn = $('addressSubmit');
       btn.disabled = true;
       const original = btn.textContent;
-      btn.textContent = '保存中…';
+      btn.textContent = PF.t('js_saving', '保存中…');
       try {
         await PF.api('/api/profile', { method: 'PUT', body: data });
         msg.className = 'form-msg ok';
-        msg.textContent = '地址与支付偏好已保存';
-        PF.showToast('已保存');
+        msg.textContent = PF.t('js_address_saved', '地址与支付偏好已保存');
+        PF.showToast(PF.t('js_saved', '已保存'));
       } catch (err) {
-        msg.textContent = err.message || '保存失败';
-        PF.showToast(err.message || '保存失败');
+        msg.textContent = err.message || PF.t('js_save_failed', '保存失败');
+        PF.showToast(err.message || PF.t('js_save_failed', '保存失败'));
       } finally {
         btn.disabled = false;
         btn.textContent = original;
@@ -174,7 +174,7 @@
   function syncPrivacy() {
     if (!privacySwitch) return;
     privacySwitch.setAttribute('aria-checked', privacyOn ? 'true' : 'false');
-    if (privacyLabel) privacyLabel.textContent = privacyOn ? '已开启' : '已关闭';
+    if (privacyLabel) privacyLabel.textContent = privacyOn ? PF.t('js_privacy_on_label', '已开启') : PF.t('js_privacy_off_label', '已关闭');
   }
   if (privacySwitch) {
     privacySwitch.addEventListener('click', async function () {
@@ -185,9 +185,9 @@
         privacyOn = !!(data.prefs && data.prefs.privacy_mode);
         syncPrivacy();
         PF.track('privacy_mode_toggle', { enabled: privacyOn, location: 'account' });
-        PF.showToast(privacyOn ? '隐私模式已开启' : '隐私模式已关闭');
+        PF.showToast(privacyOn ? PF.t('js_privacy_on_toast', '隐私模式已开启') : PF.t('js_privacy_off_toast', '隐私模式已关闭'));
       } catch (err) {
-        PF.showToast(err.message || '保存失败');
+        PF.showToast(err.message || PF.t('js_save_failed', '保存失败'));
       } finally {
         privacySwitch.disabled = false;
       }
@@ -202,7 +202,7 @@
   function syncSub() {
     if (!subSwitch) return;
     subSwitch.setAttribute('aria-checked', subscribed ? 'true' : 'false');
-    if (subLabel) subLabel.textContent = subscribed ? '已订阅' : '未订阅';
+    if (subLabel) subLabel.textContent = subscribed ? PF.t('js_subscribed_ok', '已订阅') : PF.t('js_unsubscribed', '未订阅');
   }
   if (subSwitch) {
     subSwitch.addEventListener('click', async function () {
@@ -211,15 +211,15 @@
         if (subscribed) {
           await PF.unsubscribe(user.email);
           subscribed = false;
-          PF.showToast('已取消邮件订阅');
+          PF.showToast(PF.t('js_unsubscribed_ok', '已取消邮件订阅'));
         } else {
           await PF.subscribe(user.email);
           subscribed = true;
-          PF.showToast('已订阅：' + user.email);
+          PF.showToast(PF.t('js_switched_subscribed_prefix', '已订阅：') + user.email);
         }
         syncSub();
       } catch (err) {
-        PF.showToast(err.message || '操作失败');
+        PF.showToast(err.message || PF.t('js_action_failed', '操作失败'));
       } finally {
         subSwitch.disabled = false;
       }

@@ -88,13 +88,13 @@
           variant: btn.dataset.variant || '',
           qty: 1,
         });
-        PF.showToast('已加入购物车：' + (data.item_name || '商品'));
-        btn.textContent = '已加入 ✓';
+        PF.showToast(PF.t('js_cart_added_prefix', '已加入购物车：') + (data.item_name || PF.t('js_item_fallback', '商品')));
+        btn.textContent = PF.t('js_added_check', '已加入 ✓');
         setTimeout(function () { btn.textContent = original; btn.disabled = false; }, 1200);
       } catch (err) {
         btn.textContent = original;
         btn.disabled = false;
-        PF.showToast(err.message || '加入购物车失败');
+        PF.showToast(err.message || PF.t('js_add_cart_failed', '加入购物车失败'));
       }
     });
   }
@@ -109,13 +109,13 @@
     closeDialog();
     dialog = document.createElement('div');
     dialog.className = 'kol-dialog-backdrop';
-    dialog.innerHTML = '<div class="kol-dialog" role="dialog" aria-modal="true" aria-label="' + PF.esc(btn.dataset.title || '实测说明') + '">' +
-      '<button type="button" class="kol-dialog-close" aria-label="关闭">×</button>' +
-      '<span class="kol-dialog-eyebrow">KOL 实测摘要</span>' +
-      '<h3>' + PF.esc(btn.dataset.title || '实测视频') + '</h3>' +
+    dialog.innerHTML = '<div class="kol-dialog" role="dialog" aria-modal="true" aria-label="' + PF.esc(btn.dataset.title || PF.t('js_kol_default_title', '实测说明')) + '">' +
+      '<button type="button" class="kol-dialog-close" aria-label="' + PF.esc(PF.t('js_close', '关闭')) + '">×</button>' +
+      '<span class="kol-dialog-eyebrow">' + PF.esc(PF.t('js_kol_eyebrow', 'KOL 实测摘要')) + '</span>' +
+      '<h3>' + PF.esc(btn.dataset.title || PF.t('js_kol_video', '实测视频')) + '</h3>' +
       '<p>“' + PF.esc(btn.dataset.quote || '') + '”</p>' +
-      '<p class="kol-dialog-note">当前为课程演示站：已记录播放事件，完整视频素材尚未接入。</p>' +
-      '<button type="button" class="btn-primary kol-dialog-ok">知道了</button>' +
+      '<p class="kol-dialog-note">' + PF.esc(PF.t('js_kol_note', '当前为课程演示站：已记录播放事件，完整视频素材尚未接入。')) + '</p>' +
+      '<button type="button" class="btn-primary kol-dialog-ok">' + PF.esc(PF.t('js_got_it', '知道了')) + '</button>' +
     '</div>';
     document.body.appendChild(dialog);
     dialog.addEventListener('click', function (e) {
@@ -144,22 +144,22 @@
       e.preventDefault();
       const email = nlEmail.value.trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        nlMsg.textContent = '请输入有效的邮箱地址，例如 name@example.com';
+        nlMsg.textContent = PF.t('js_email_example', '请输入有效的邮箱地址，例如 name@example.com');
         nlMsg.className = 'newsletter-msg err';
         nlEmail.focus();
         return;
       }
       nlBtn.disabled = true;
       const original = nlBtn.textContent;
-      nlBtn.textContent = '提交中…';
+      nlBtn.textContent = PF.t('js_submitting', '提交中…');
       try {
         const sub = await PF.subscribe(email);
-        nlMsg.textContent = '订阅成功！通知邮箱：' + sub.email;
+        nlMsg.textContent = PF.t('js_sub_success_prefix', '订阅成功！通知邮箱：') + sub.email;
         nlMsg.className = 'newsletter-msg ok';
-        nlBtn.textContent = '已订阅 ✓';
-        PF.showToast('订阅成功');
+        nlBtn.textContent = PF.t('js_subscribed_check', '已订阅 ✓');
+        PF.showToast(PF.t('js_sub_success', '订阅成功'));
       } catch (err) {
-        nlMsg.textContent = err.message || '订阅失败，请稍后重试';
+        nlMsg.textContent = err.message || PF.t('js_sub_failed', '订阅失败，请稍后重试');
         nlMsg.className = 'newsletter-msg err';
         nlBtn.textContent = original;
       } finally {

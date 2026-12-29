@@ -5,7 +5,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, g, redirect, render_template, request, session, url_for
 
 from .db import get_db
-from .i18n import get_text
+from .i18n import get_text, tr_color, tr_variant_label
 from .services import (
     active_banners,
     cart_summary,
@@ -21,6 +21,7 @@ from .services import (
     list_returns,
     order_public,
     serialize_product,
+    sync_color_map,
 )
 
 bp = Blueprint("views", __name__)
@@ -68,6 +69,7 @@ def _bootstrap(conn, user, cart, subscription, prefs) -> dict:
             "prev": t["pagination_prev"],
             "next": t["pagination_next"],
         },
+        "i18n": t,
     }
 
 
@@ -92,8 +94,8 @@ def home():
     user = _user(conn)
     ctx = _common(conn, user)
     hot = featured_products(conn, _lang())
-    banners = active_banners(conn)
-    reviews = hot_reviews(conn, 6)
+    banners = active_banners(conn, _lang())
+    reviews = hot_reviews(conn, 6, _lang())
     sub = get_subscription(conn, user["email"] if user else None)
     return render_template(
         "home.html",
@@ -237,24 +239,49 @@ def product_detail(product_id: int):
             "img_url": im["img_url"],
             "alt": im.get("alt") or product["display_name"],
         })
-    cat_row = conn.execute("SELECT name FROM categories WHERE slug = ?", (product["category"],)).fetchone()
-    cat_name = cat_row["name"] if cat_row else "宠物用品"
+    cat = conn.execute("SELECT name, name_en FROM categories WHERE slug = ?", (product["category"],)).fetchone()
+    if cat:
+        cat_name = cat["name_en"] if _lang() == "en" and cat.get("name_en") else cat["name"]
+    else:
+        cat_name = "Pet Supplies" if _lang() == "en" else "宠物用品"
 
-    spec_items = [
-        ("品牌", "PurrFeeder"),
-        ("型号", "PF-01" if product_id == 1 else f"PF-{product_id:02d}"),
-        ("分类", cat_name),
-        ("适用宠物", product["pet"]),
-        ("多宠/单宠", product["multi"]),
-        ("容量档位", product["cap"]),
-        ("库存", f"{product['stock']} 件"),
-    ]
-    if product_id == 1:
+    lang = _lang()
+    pet_en = {"猫": "Cats", "狗": "Dogs", "猫/小型犬": "Cats / Small dogs"}.get(product["pet"], product["pet"])
+    multi_en = {"单宠": "Single pet", "多宠": "Multi-pet", "通用": "All"}.get(product["multi"], product["multi"])
+    if lang == "en":
+        from .i18n import spec_value_en
+
         spec_items = [
-            ("品牌", "PurrFeeder"), ("无线连接", "Wi-Fi 2.4GHz"), ("型号", "PF-01"),
-            ("可选容量", "3L / 6L"), ("产品尺寸", "24.5×20×26.5cm"), ("适用宠物", "猫/小型犬"),
-            ("包装尺寸", "28×30×29cm"), ("材质", "食品级塑料、不锈钢碗"), ("净重", "1.6kg"),
+            ("Brand", "PurrFeeder"),
+            ("Model", "PF-01" if product_id == 1 else f"PF-{product_id:02d}"),
+            ("Category", cat_name),
+            ("For pets", spec_value_en(pet_en)),
+            ("Household", spec_value_en(multi_en)),
+            ("Bin capacity", spec_value_en(product["cap"])),
+            ("Stock", f"{product['stock']} units"),
         ]
+        if product_id == 1:
+            spec_items = [
+                ("Brand", "PurrFeeder"), ("Wireless", "Wi-Fi 2.4GHz"), ("Model", "PF-01"),
+                ("Capacities", "3L / 6L"), ("Dimensions", "24.5×20×26.5cm"), ("For pets", "Cats / small dogs"),
+                ("Package size", "28×30×29cm"), ("Materials", "Food-grade plastic, stainless steel bowl"), ("Net weight", "1.6kg"),
+            ]
+    else:
+        spec_items = [
+            ("品牌", "PurrFeeder"),
+            ("型号", "PF-01" if product_id == 1 else f"PF-{product_id:02d}"),
+            ("分类", cat_name),
+            ("适用宠物", product["pet"]),
+            ("多宠/单宠", product["multi"]),
+            ("容量档位", product["cap"]),
+            ("库存", f"{product['stock']} 件"),
+        ]
+        if product_id == 1:
+            spec_items = [
+                ("品牌", "PurrFeeder"), ("无线连接", "Wi-Fi 2.4GHz"), ("型号", "PF-01"),
+                ("可选容量", "3L / 6L"), ("产品尺寸", "24.5×20×26.5cm"), ("适用宠物", "猫/小型犬"),
+                ("包装尺寸", "28×30×29cm"), ("材质", "食品级塑料、不锈钢碗"), ("净重", "1.6kg"),
+            ]
 
     colors = []
     sizes = []
@@ -266,6 +293,8 @@ def product_detail(product_id: int):
     default_variant = product["variants"][0] if product["variants"] else None
     prefs = get_prefs(conn, user["id"] if user else None)
 
+    sync_color_map(conn)
+    color_display = {c: tr_color(c, _lang()) for c in colors}
     return render_template(
         "product_detail.html",
         active_page="products",
@@ -276,6 +305,7 @@ def product_detail(product_id: int):
         addons=addons,
         spec_items=spec_items,
         colors=colors,
+        color_display=color_display,
         sizes=sizes,
         default_variant=default_variant,
         privacy_mode=prefs["privacy_mode"],
@@ -301,7 +331,7 @@ def cart():
     return render_template(
         "cart.html",
         active_page="cart",
-        page_title="购物车 · PurrFeeder",
+        page_title=("Shopping Cart · PurrFeeder" if _lang() == "en" else "购物车 · PurrFeeder"),
         address=address,
         pay_pref=prefs["pay_pref"],
         upsell_products=upsell_products,
@@ -320,9 +350,9 @@ def cashier():
     error = ""
     row = conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone() if order_no else None
     if not order_no:
-        error = "缺少订单号"
+        error = "Missing order number" if _lang() == "en" else "缺少订单号"
     elif not row:
-        error = "订单不存在"
+        error = "Order not found" if _lang() == "en" else "订单不存在"
     else:
         owned = False
         if row.get("user_id") is not None:
@@ -331,7 +361,7 @@ def cashier():
             token = session.get("cart_token") or ""
             owned = bool(token and row.get("session_key") == token)
         if not owned:
-            error = "无权查看该订单，请使用下单账号登录后重试"
+            error = ("You do not have access to this order. Please sign in with the ordering account." if _lang() == "en" else "无权查看该订单，请使用下单账号登录后重试")
         else:
             order = order_public(conn, row)
     cashier_ctx = {
@@ -344,7 +374,7 @@ def cashier():
         "cashier.html",
         active_page="cart",
         page_css="cashier",
-        page_title="收银台 · PurrFeeder",
+        page_title=("Checkout · PurrFeeder" if _lang() == "en" else "收银台 · PurrFeeder"),
         order=order,
         order_no=order_no,
         cashier_error=error,

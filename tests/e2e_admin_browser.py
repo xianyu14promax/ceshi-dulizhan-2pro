@@ -220,7 +220,7 @@ def main() -> int:
             expect(row1).to_contain_text("50")
             bpage.goto(BASE + "/products/1", wait_until="networkidle")
             expect(bpage.locator("#productDetail")).to_contain_text("PurrFeeder 智能喂食器 E2E")
-            expect(bpage.locator("#priceNow")).to_have_text("$99")
+            expect(bpage.locator("#priceNow")).to_have_text("$99.00")
             expect(bpage.locator("#stockText")).to_contain_text("库存充足")
 
             # 编辑商品 17：库存 0 → 前台售罄 / 加购被拒 → 快速补货 +50
@@ -277,6 +277,16 @@ def main() -> int:
             assert r.status == 201, r.text()
             order_no = r.json()["order"]["order_no"]
             assert order_no.startswith("PF"), order_no
+            pre = bctx.request.post(BASE + "/api/pay/prepay", data={"orderNo": order_no, "channel": "paypal"})
+            assert pre.status == 200, pre.text()
+            p = pre.json()
+            pay = bctx.request.post(BASE + "/api/pay/notify", data={
+                "prepay_id": p["prepayId"], "order_no": p["orderNo"], "amount": p["amount"],
+                "channel": p["channel"], "timestamp": p["timestamp"], "sign": p["sign"],
+                "trade_no": p["tradeNo"],
+            })
+            assert pay.status == 200, pay.text()
+            assert pay.json()["firstPaid"] is True, pay.text()
             # 不点刷新，等 8 秒轮询自动出现
             row = page.locator(f'#orderTable tr[data-order-row="{order_no}"]')
             expect(row).to_have_count(1, timeout=13000)
@@ -310,7 +320,7 @@ def main() -> int:
             toast("物流单号已更新")
             row.locator("[data-order-detail]").click()
             expect(page.locator("#admModalTitle")).to_contain_text("订单详情")
-            expect(page.locator("#admModalBody .adm-tl-item")).to_have_count(2)
+            expect(page.locator("#admModalBody .adm-tl-item")).to_have_count(3)
             expect(page.locator("#admModalBody")).to_contain_text("PF-E2E-0002")
             shot(page, "06_admin_order_detail.png")
             page.click("#detailClose")
@@ -327,7 +337,7 @@ def main() -> int:
             row.locator("[data-order-detail]").click()
             expect(page.locator("#admModalTitle")).to_contain_text("订单详情")
             expect(page.locator("#admModalBody")).to_contain_text(order_no)
-            expect(page.locator("#admModalBody .adm-tl-item")).to_have_count(4, timeout=8000)
+            expect(page.locator("#admModalBody .adm-tl-item")).to_have_count(5, timeout=8000)
             page.click("#detailClose")
             bpage.goto(BASE + "/account", wait_until="networkidle")
             expect(bpage.locator("#ordersList")).to_contain_text("已签收")

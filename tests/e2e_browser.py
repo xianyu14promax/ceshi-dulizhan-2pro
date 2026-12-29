@@ -291,18 +291,16 @@ def main() -> int:
             page.screenshot(path=os.path.join(tmp.name, "cart.png"), full_page=False)
             with expect_api("POST", "/api/orders", 201):
                 page.click("#checkoutBtn")
-            expect(page.locator("#overlay")).to_have_class("overlay show")
-            order_no = page.locator("#orderNo").inner_text().strip()
+            page.wait_for_url(re.compile(r".*/cashier\?order_no=.*"))
+            order_no = page.locator("#cashierOrderNo").inner_text().strip()
             assert order_no.startswith("PF"), order_no
-            expect(page.locator("#modalTotal")).to_contain_text("PayPal")
-            expect(page.locator("#modalEmailLine")).to_contain_text("admin@purrfeeder.com")
-            expect(page.locator("#cartTitleCount")).to_have_text("0")
-            steps.append(f"cart: qty/coupon/payment persistence/order {order_no} works")
+            expect(page.locator("#cashierPage")).to_contain_text("PayPal")
+            page.click("#cashierPayBtn")
+            expect(page.locator("#cashierPaidBox")).to_be_visible()
+            steps.append(f"cart: qty/coupon/payment persistence/order {order_no} cashier paid works")
 
             # guest -> account gate
-            page.locator("#modalOk").click()
-            page.wait_for_url(re.compile(r"^https?://[^/]+/account(?:#.*)?$"))
-            page.wait_for_load_state("networkidle")
+            page.goto(BASE + "/account", wait_until="networkidle")
             expect(page.locator("#acctGate")).to_be_visible()
             expect(page.locator("#acctApp")).to_be_hidden()
 

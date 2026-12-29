@@ -73,7 +73,7 @@
 
   function cardHtml(p) {
     const variant = (p.id === 1) ? '深青绿 · 3L' : '';
-    const badge = p.badge ? '<span class="card-badge">' + esc(p.badge) + '</span>' : '';
+    const badge = p.display_badge ? '<span class="card-badge">' + esc(p.display_badge) + '</span>' : '';
     let stars = '';
     for (let i = 0; i < 5; i++) {
       stars += '<svg viewBox="0 0 24 24" fill="#E07A5F" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>';
@@ -85,11 +85,11 @@
       '</a>' +
       '<a class="card-title" href="' + esc(p.url) + '">' + esc(p.display_name) + '</a>' +
       '<div class="card-price">$' + Number(p.price).toFixed(2) + origin + '</div>' +
-      '<div class="stars" aria-label="评分 ' + p.rating + ' 分">' + stars +
+      '<div class="stars" aria-label="' + esc((PF.t ? PF.t('rating_prefix', '评分 ') : (I18N.rating_prefix || '评分 ')) + p.rating + (PF.t ? PF.t('rating_suffix', ' 分') : (I18N.rating_suffix || ' 分'))) + '">' + stars +
         '<span class="rating-text">' + Number(p.rating).toFixed(1) + '</span></div>' +
       '<button class="add-cart" type="button" data-product-id="' + p.id + '" data-variant="' + esc(variant) + '"' +
         (Number(p.stock) <= 0 ? ' disabled aria-disabled="true"' : '') + '>' +
-        esc(Number(p.stock) <= 0 ? '已售罄' : (I18N.add_cart || '加入购物车')) + '</button>' +
+        esc(Number(p.stock) <= 0 ? (window.PF ? PF.t('sold_out', '已售罄') : 'Sold Out') : (I18N.add_cart || 'Add to Cart')) + '</button>' +
     '</article>';
   }
 
@@ -227,7 +227,7 @@
       btn.disabled = true;
       btn.textContent = '…';
       try {
-        if (!window.PF) throw new Error('页面脚本尚未就绪');
+        if (!window.PF) throw new Error(window.PF ? PF.t('js_script_not_ready', '页面脚本尚未就绪') : 'Page script is not ready yet');
         const data = await PF.addToCart({ product_id: productId, variant: variant, qty: 1 });
         btn.textContent = I18N.added || '已加入 ✓';
         PF.showToast((I18N.cart_added_toast || '已加入购物车：') + (data.item_name || ''));

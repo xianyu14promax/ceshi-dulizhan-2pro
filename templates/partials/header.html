@@ -1,14 +1,14 @@
 <header class="site-header">
   <div class="header-inner">
     <a class="brand" href="{{ url_for('views.home') }}">
-      <img class="logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="PurrFeeder 智能宠物喂食器">
+      <img class="logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="{{ t.logo_alt }}">
       <span class="brand-text">
         <strong>PurrFeeder</strong>
         <small>{{ t.brand_sub }}</small>
       </span>
     </a>
 
-    <nav class="main-nav" aria-label="主导航">
+    <nav class="main-nav" aria-label="{{ t.nav_aria }}">
       <a href="{{ url_for('views.home') }}" class="{{ 'active' if active_page == 'home' else '' }}">{{ t.nav_home }}</a>
       <a href="{{ url_for('views.products') }}" class="{{ 'active' if active_page == 'products' and request.args.get('cat') != 'parts' else '' }}">{{ t.nav_products }}</a>
       <a href="{{ url_for('views.products', cat='parts') }}">{{ t.nav_parts }}</a>

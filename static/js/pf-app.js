@@ -1,6 +1,13 @@
 (function () {
   'use strict';
 
+  if (window.PF && typeof window.PF.t !== 'function') {
+    window.PF.t = function (key, fallback) {
+      var d = (window.PF_BOOTSTRAP && window.PF_BOOTSTRAP.i18n) || {};
+      return (typeof d[key] === 'string' && d[key]) ? d[key] : (fallback || key);
+    };
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
     const langSelect = document.getElementById('langSelect');
     if (langSelect) {
