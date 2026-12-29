@@ -23,6 +23,7 @@
       <section class="policy-sec" id="logistics">
         <h2>{{ t.policy_nav_logistics }}</h2>
         <p>{{ t.policy_logistics_p1_a }}<a href="{{ url_for('views.account') }}#orders">{{ t.policy_logistics_p1_link }}</a>{{ t.policy_logistics_p1_b }}</p>
+        <div class="policy-table-wrap">
         <table class="policy-table">
           <thead><tr><th>{{ t.policy_th_method }}</th><th>{{ t.policy_th_time }}</th><th>{{ t.policy_th_shipping }}</th><th>{{ t.policy_th_duty }}</th></tr></thead>
           <tbody>
@@ -30,6 +31,7 @@
             <tr><td>{{ t.policy_shipping_warehouse }}</td><td>{{ t.policy_shipping_warehouse_time }}</td><td>{{ t.policy_shipping_warehouse_fee }}</td><td>{{ t.policy_shipping_warehouse_duty }}</td></tr>
           </tbody>
         </table>
+        </div>
         <h3>{{ t.policy_scope_title }}</h3>
         <p>{{ t.policy_scope_desc }}</p>
         <h3>{{ t.policy_receive_title }}</h3>
@@ -69,6 +71,7 @@
       <section class="policy-sec" id="cookies">
         <h2>{{ t.policy_nav_cookies }}</h2>
         <p>{{ t.policy_cookie_intro }}</p>
+        <div class="policy-table-wrap">
         <table class="policy-table">
           <thead><tr><th>{{ t.policy_th_category }}</th><th>{{ t.policy_th_purpose }}</th><th>{{ t.policy_th_required }}</th></tr></thead>
           <tbody>
@@ -76,6 +79,7 @@
             <tr><td>{{ t.policy_cookie_analytics }}</td><td>{{ t.policy_cookie_analytics_use }}</td><td>{{ t.no }}</td></tr>
           </tbody>
         </table>
+        </div>
         <p>{{ t.policy_cookie_pref_desc }}</p>
         <button class="policy-btn" type="button" id="cookiePrefBtn">{{ t.policy_cookie_btn }}</button>
       </section>

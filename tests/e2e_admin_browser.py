@@ -139,8 +139,11 @@ def main() -> int:
             steps.append("admin login: admin/123456 登录成功，进入数据看板")
 
             # ============================================================ 看板（空）
-            expect(page.locator("#dashStats .adm-stat")).to_have_count(8)
+            expect(page.locator("#dashStats .adm-stat")).to_have_count(6)
             expect(page.locator("#dashStats")).to_contain_text("0 笔 / $0.00")
+            expect(page.locator("#dashTodo .adm-todo-item")).to_have_count(4)
+            expect(page.locator("#dashTodo")).to_contain_text("待发货订单")
+            expect(page.locator("#dashTodo")).to_contain_text("库存预警")
             shot(page, "02_dashboard_empty.png")
 
             # ============================================================ 生成演示数据
@@ -157,8 +160,29 @@ def main() -> int:
             expect(page.locator("#dashOrders tbody tr")).to_have_count(5)
             expect(page.locator("#navBadgeOrders")).to_have_text("8")
             expect(page.locator("#navBadgeReturns")).to_have_text("2")
+            expect(page.locator('#dashTodo [data-todo="ship"] .adm-todo-num')).to_have_text("8")
+            expect(page.locator('#dashTodo [data-todo="returns"] .adm-todo-num')).to_have_text("2")
             shot(page, "03_dashboard_seeded.png")
-            steps.append("dashboard: 生成演示数据 → UV 1000 / 加购率 9.5% / 转化率 2.40% / 弃购率 52.0%，漏斗 4 层、趋势 7 天、角标 8/2")
+            steps.append("dashboard: 生成演示数据 → UV 1000 / 加购率 9.5% / 转化率 2.40% / 弃购率 52.0%，漏斗 4 层、趋势 7 天、角标 8/2，待办条 待发货 8 / 待审核售后 2")
+
+            # 待办卡片点击直达对应列表并带上筛选
+            page.click('#dashTodo [data-todo="ship"]')
+            expect(page.locator("#panel-orders")).to_be_visible()
+            expect(page.locator("#orderTabs .adm-tab.active")).to_contain_text("待发货")
+            expect(page.locator("#orderTable tr[data-order-row]")).to_have_count(8)
+            page.click('#orderTabs [data-order-tab="all"]')  # 还原，后续用例按「全部」查订单
+            goto_module("dashboard")
+            page.click('#dashTodo [data-todo="returns"]')
+            expect(page.locator("#panel-returns")).to_be_visible()
+            expect(page.locator("#returnTabs .adm-tab.active")).to_contain_text("待审核")
+            expect(page.locator("#returnTable tr[data-return-row]")).to_have_count(2)
+            page.click('#returnTabs [data-return-tab="all"]')  # 还原，后续用例按「全部」查售后
+            goto_module("dashboard")
+            page.click('#dashTodo [data-todo="low"]')
+            expect(page.locator("#panel-products")).to_be_visible()
+            expect(page.locator("#prodStatus")).to_have_value("low")
+            page.select_option("#prodStatus", "all")  # 还原默认筛选
+            steps.append("todo: 待办条 4 张卡片（待发货/待审核售后/库存预警/待付款）点击直达对应模块并自动带上筛选")
 
             # ============================================================ 商品管理
             goto_module("products")

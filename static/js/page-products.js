@@ -74,9 +74,14 @@
   function cardHtml(p) {
     const variant = (p.id === 1) ? '深青绿 · 3L' : '';
     const badge = p.display_badge ? '<span class="card-badge">' + esc(p.display_badge) + '</span>' : '';
+    const starSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>';
+    // 每颗星左右分割、按评分比例填充：第 i 颗星填充 clamp(rating - (i-1), 0, 1)
+    const starRating = Number(p.rating) || 0;
     let stars = '';
-    for (let i = 0; i < 5; i++) {
-      stars += '<svg viewBox="0 0 24 24" fill="#E07A5F" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>';
+    for (let i = 1; i <= 5; i++) {
+      const frac = Math.max(0, Math.min(1, starRating - (i - 1)));
+      stars += '<span class="star-part" style="--fill:' + (frac * 100).toFixed(1) + '%">' +
+        starSvg + '<span class="star-part-on" aria-hidden="true">' + starSvg + '</span></span>';
     }
     const origin = p.origin_price ? ' <span class="price-origin">$' + Number(p.origin_price).toFixed(2) + '</span>' : '';
     return '<article class="card" data-product-id="' + p.id + '">' +

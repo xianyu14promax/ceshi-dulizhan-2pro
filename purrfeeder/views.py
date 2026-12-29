@@ -109,6 +109,26 @@ def home():
     )
 
 
+@bp.get("/about")
+def about():
+    conn = get_db()
+    user = _user(conn)
+    ctx = _common(conn, user)
+    reviews = hot_reviews(conn, 3, _lang())
+    stats = conn.execute(
+        "SELECT COUNT(*) AS n, AVG(rating) AS avg_rating FROM reviews WHERE status = 'visible'"
+    ).fetchone()
+    return render_template(
+        "about.html",
+        active_page="about",
+        page_title=ctx["t"]["about_title"] + " · PurrFeeder",
+        reviews=reviews,
+        review_count=int(stats["n"] or 0),
+        review_avg=round(float(stats["avg_rating"] or 0), 1),
+        **ctx,
+    )
+
+
 def _category_url(cat: str, q: str = "", filters: dict | None = None) -> str:
     params = {"cat": cat}
     if filters:

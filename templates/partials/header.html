@@ -13,15 +13,17 @@
       <a href="{{ url_for('views.products') }}" class="{{ 'active' if active_page == 'products' and request.args.get('cat') != 'parts' else '' }}">{{ t.nav_products }}</a>
       <a href="{{ url_for('views.products', cat='parts') }}">{{ t.nav_parts }}</a>
       <a href="{{ url_for('views.policy') }}#support">{{ t.nav_support }}</a>
-      <a href="{{ url_for('views.home') }}#features">{{ t.nav_about }}</a>
+      <a href="{{ url_for('views.about') }}" class="{{ 'active' if active_page == 'about' else '' }}">{{ t.nav_about }}</a>
       <a href="{{ url_for('views.account') }}" class="{{ 'active' if active_page == 'account' else '' }}">{{ t.nav_account }}</a>
     </nav>
 
     <div class="header-actions">
-      <select class="lang-btn" id="langSelect" aria-label="{{ t.lang_label }}">
-        <option value="zh" {{ 'selected' if lang == 'zh' else '' }}>{{ t.lang_zh }}</option>
-        <option value="en" {{ 'selected' if lang == 'en' else '' }}>{{ t.lang_en }}</option>
-      </select>
+      <div class="lang-picker" id="langPicker">
+        <select class="lang-btn" id="langSelect" aria-label="{{ t.lang_label }}">
+          <option value="zh" {{ 'selected' if lang == 'zh' else '' }}>{{ t.lang_zh }}</option>
+          <option value="en" {{ 'selected' if lang == 'en' else '' }}>{{ t.lang_en }}</option>
+        </select>
+      </div>
       <form class="search-box" id="searchForm" action="{{ url_for('views.products') }}" method="get" role="search">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
         <input id="searchInput" name="q" type="search" placeholder="{{ t.search_placeholder }}" aria-label="{{ t.search_aria }}" value="{{ request.args.get('q', '') }}">

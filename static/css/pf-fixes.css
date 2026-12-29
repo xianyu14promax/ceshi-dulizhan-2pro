@@ -275,6 +275,13 @@ p { color: inherit; }
 .card-title { font-size: 16px; line-height: 1.45; }
 .card-price { font-size: 20px; }
 .stars svg { color: var(--coral); }
+#homeReviews .stars svg { fill: #d9d4ca; }
+#homeReviews .stars svg.on { fill: #E07A5F; }
+/* 商品卡片 / 详情页评分：每颗星底层为灰星，上层珊瑚色星星按 --fill 宽度从左到右裁切（4.7 → 前 4 颗满，第 5 颗左 70% 珊瑚 / 右 30% 灰） */
+.star-part { position: relative; display: inline-flex; line-height: 0; }
+.star-part > svg { fill: #d9d4ca; }
+.star-part-on { position: absolute; left: 0; top: 0; height: 100%; width: var(--fill, 100%); overflow: hidden; }
+.star-part-on svg { fill: #E07A5F; }
 .add-cart { height: 44px; font-size: 14px; border-radius: 10px; background: var(--ink); }
 .add-cart:hover { background: #245850; }
 .more-link a { height: 44px; font-size: 14px; border-radius: 10px; }
@@ -427,7 +434,7 @@ main.container { padding-top: 20px; padding-bottom: 44px; }
   padding: 16px 14px;
   gap: 8px;
 }
-.cutaway h4 { font-size: 16px; font-weight: 700; color: var(--ink-deep); white-space: normal; line-height: 1.4; }
+.cutaway h4 { font-size: 14px; font-weight: 700; color: var(--ink-deep); white-space: normal; line-height: 1.4; letter-spacing: 0; }
 .cutaway p { font-size: 14px; color: var(--muted); margin-top: 6px; white-space: normal; line-height: 1.5; }
 .cutaway img { width: 58%; height: auto; margin: 0 -8px -10px 0; mix-blend-mode: multiply; }
 .cutaway-txt { max-width: 44%; }
@@ -453,6 +460,7 @@ main.container { padding-top: 20px; padding-bottom: 44px; }
 .buy-card { padding: 24px 24px 22px !important; }
 .buy-card h1 { font-size: clamp(24px, 2.4vw, 32px); line-height: 1.3; }
 .price-row { gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.price-row .stock { flex: 0 0 100%; }
 .price-now { font-size: 36px; font-weight: 800; color: var(--ink-deep); line-height: 1.1; }
 .price-origin { font-size: 16px; color: var(--muted); text-decoration: line-through; }
 .pill { background: #FBE9E2; color: #8D4124; border: 1px solid #F2C9BB; font-size: 14px; padding: 5px 11px; border-radius: 999px; font-weight: 700; }
@@ -922,7 +930,8 @@ main.container { padding-top: 22px; }
 }
 
 /* ---------------- 产品列表：列宽收敛 + 标题两行 ---------------- */
-.product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* 5 列只作用于产品列表页（#productApp）；首页热销四件保持 4 列铺满容器、与标题居中对齐 */
+#productApp .product-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .product-grid .card { min-width: 0; }
 .product-grid .card-title {
   white-space: normal;
@@ -979,4 +988,254 @@ main.container { padding-top: 22px; }
   .trust-chip svg { width: 17px; height: 17px; }
   .trust-chip > span { gap: 4px; }
   .trust-chip small { font-size: 11.5px; }
+}
+
+/* =========================================================
+   中英文切换视觉对齐：导航/按钮/标签保持单行，避免换行错位
+   ========================================================= */
+.site-header { padding: 0 40px; }
+.header-inner { gap: 18px; min-width: 0; }
+.brand { flex-shrink: 0; }
+.main-nav { display: flex; align-items: center; gap: 24px; margin-left: 8px; min-width: 0; flex-wrap: nowrap; }
+.main-nav a { white-space: nowrap; flex-shrink: 0; }
+.header-actions { flex-shrink: 0; flex-wrap: nowrap; }
+.lang-btn { flex-shrink: 0; white-space: nowrap; }
+.search-box { min-width: 0; }
+.hero-cta { white-space: nowrap; width: auto; min-width: clamp(226px, 18.5vw, 274px); gap: 12px; }
+.modal-btn, .add-cart, .checkout-btn, .login-submit, .btn-primary, .btn-buy, .order-pay-btn, .order-cancel-btn, .policy-btn, .demo-fill, .auth-tab, .social-btn { white-space: nowrap; }
+.tabs .tab { white-space: nowrap; }
+.tabs .tab { padding-left: 10px; padding-right: 10px; }
+html[lang="en"] .feature h3 { font-size: 19px; }
+html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height: 1.25; }
+
+/* 1180 以下桌面窄屏：收紧顶栏间距，保证 6 个英文导航项单行不换行、不溢出 */
+@media (max-width: 1180px) and (min-width: 961px) {
+  .site-header { padding: 0 24px; }
+  .header-inner { gap: 12px; }
+  .brand { gap: 8px; }
+  .brand img.logo { width: 32px; height: 32px; }
+  .brand-text strong { font-size: 17px; line-height: 1.15; }
+  .brand-text small { font-size: 11px; }
+  .main-nav { gap: 14px; margin-left: 0; }
+  .main-nav a { font-size: 13.5px; }
+  .lang-btn { height: 38px; padding: 0 8px; max-width: 96px; font-size: 13px; }
+  .search-box { width: 118px; height: 38px; padding: 0 10px; }
+  .search-box input { font-size: 13px; }
+  .cart-btn { width: 42px; height: 42px; }
+  /* 英文导航项更长：961–1180 再收一档字号与间距，避免在 961–1000 压到右侧控件并产生横向滚动 */
+  html[lang="en"] .main-nav { gap: 11px; }
+  html[lang="en"] .main-nav a { font-size: 12.5px; }
+}
+
+/* 961–1060：英文页脚三列（信任徽章 / 链接 / 社交图标）总宽超出容器，改为单列居中（与移动端一致） */
+@media (min-width: 961px) and (max-width: 1060px) {
+  html[lang="en"] .footer-inner { grid-template-columns: 1fr; justify-items: center; gap: 12px; text-align: center; }
+  html[lang="en"] .footer-social { justify-content: center; }
+  html[lang="en"] .footer-links { flex-wrap: wrap; justify-content: center; gap: 6px 12px; }
+}
+
+/* 1181–1320：英文导航仍偏宽，略收字号与间距，避免贴住右侧语言/搜索/购物车 */
+@media (min-width: 1181px) and (max-width: 1320px) {
+  html[lang="en"] .main-nav { gap: 16px; margin-left: 0; }
+  html[lang="en"] .main-nav a { font-size: 14px; }
+}
+
+/* 英文首屏：英文标题比中文长（易变 3 行），桌面端单独降一档字号并收紧间距、文字块垂直居中，
+   保证固定比例首屏内底部提示行不被 overflow 裁掉，标题也不越过左侧渐变区压到宠物 */
+@media (min-width: 961px) {
+  html[lang="en"] .hero-copy { top: 50%; transform: translateY(-50%); max-width: 46%; }
+  html[lang="en"] .hero h1 { font-size: clamp(28px, 3vw, 44px); line-height: 1.16; text-wrap: balance; }
+  html[lang="en"] .hero-sub { margin-top: clamp(8px, 0.8vw, 14px); font-size: clamp(15px, 1.25vw, 19px); }
+  html[lang="en"] .hero-cta { margin-top: clamp(12px, 1.2vw, 20px); height: clamp(44px, 3.4vw, 52px); font-size: clamp(15px, 1.2vw, 18px); }
+  html[lang="en"] .hero-note { margin-top: clamp(10px, 1.2vw, 18px); font-size: 13px; }
+}
+
+/* 960 以下：导航收进菜单，语言选择器保留在顶栏 */
+@media (max-width: 960px) {
+  .site-header { height: auto; min-height: 64px; padding: 8px 20px; display: block; }
+  .header-inner { flex-wrap: nowrap; gap: 10px; min-height: 48px; }
+  .menu-btn { display: inline-flex; }
+  .main-nav {
+    display: none;
+    position: absolute;
+    left: 0; right: 0; top: 100%;
+    z-index: 90;
+    width: 100%;
+    margin: 0;
+    padding: 6px 20px 12px;
+    background: #fff;
+    border-bottom: 1px solid var(--line);
+    box-shadow: 0 16px 30px rgba(31, 58, 77, .12);
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    flex-wrap: nowrap;
+  }
+  .main-nav.open { display: flex; }
+  .main-nav a { display: block; width: 100%; padding: 13px 4px; font-size: 16px; color: var(--ink-deep); border-bottom: 1px solid var(--line); white-space: normal; }
+  .main-nav a:last-child { border-bottom: 0; }
+  .main-nav a.active { color: var(--ink); font-weight: 700; }
+  .header-actions { margin-left: auto; flex-wrap: nowrap; }
+  .lang-btn { display: inline-flex; height: 40px; max-width: 96px; padding: 0 8px; }
+  .search-box { width: 140px; }
+  .login-page .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* 页脚在平板以下改为单列居中，避免英文链接/徽章横向溢出 */
+  .footer-inner { grid-template-columns: 1fr; justify-items: center; gap: 12px; text-align: center; }
+  .footer-social { justify-content: center; }
+  .footer-links { flex-wrap: wrap; justify-content: center; gap: 6px 12px; }
+
+  .policy-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .policy-content { grid-template-columns: minmax(0, 1fr); }
+  .policy-sec { min-width: 0; }
+}
+
+@media (max-width: 560px) {
+  .site-header { padding: 8px 12px; }
+  .header-inner { gap: 6px; }
+  .brand { gap: 7px; }
+  .brand img.logo { width: 30px; height: 30px; }
+  .brand-text strong { font-size: 16px; }
+  .brand-text small { display: none; }
+  .header-actions { gap: 4px; }
+  .lang-btn { display: inline-flex; max-width: 82px; height: 38px; padding: 0 6px; font-size: 12px; }
+  .menu-btn, .cart-btn { width: 40px; height: 40px; }
+  .tabs { gap: 6px; }
+  .tabs .tab { font-size: 12px; height: 44px; padding: 0 4px; }
+  html[lang="en"] .login-card h1 { font-size: 22px; }
+  html[lang="en"] .buy-card h1 { font-size: 20px; }
+  .login-page .features { grid-template-columns: 1fr; }
+
+  .site-footer { padding: 20px 14px 22px; }
+  .trust-badges { flex-direction: column; align-items: center; gap: 8px; }
+  .footer-links { font-size: 12.5px; gap: 4px 10px; }
+  .footer-links span { display: none; }
+  .footer-center { max-width: 100%; line-height: 1.7; }
+  .policy-sec { padding: 18px 14px; }
+  .policy-table-wrap { margin: 0 -2px; }
+  .policy-table { min-width: 420px; }
+}
+
+.policy-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.policy-table th { white-space: nowrap; }
+.cutaway-txt { flex: 1 1 0; max-width: 56%; min-width: 0; }
+.cutaway img { width: 42%; flex: 0 1 42%; margin: 0 -8px -10px 0; }
+@media (max-width: 1100px) {
+  .login-page .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .login-page .features { grid-template-columns: 1fr; }
+}
+@media (max-width: 960px) {
+  html[lang="en"] .buy-card h1 { font-size: 20px; }
+}
+@media (max-width: 860px) {
+  .hero-cta { width: 100%; max-width: 300px; min-width: 0; }
+}
+@media (max-width: 440px) {
+  .trust-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trust-chip-sm { justify-content: center; }
+}
+
+/* =========================================================
+   顶栏布局优化：内容向中间收拢（宽屏居中限宽 1400px + 随视口的内边距），搜索框定长收敛
+   - 仅调整布局与尺寸，沿用原有配色 / 描边 / 圆角 / 高度体系
+   - 原先 .header-inner 被 max-width:1240 居中，宽屏两侧留空；三段 space-between 又会在
+     品牌↔导航、导航↔工具之间留出随视口漂移的大空洞，而搜索框被固定为 150 / 118 / 140px（输入区仅 75–103px）。
+     现在：品牌 + 导航靠左成组，工具组靠右；左右内边距随视口从 48px 平滑加大（6vw，封顶 160px），
+     同时 .header-inner 最宽 1400px 居中，宽屏下整条顶栏整体向中间收拢，不再贴死屏幕两端
+     （1440 时约与下方 1240 内容区外沿齐平，1920 时略宽于内容区）。
+   - 搜索框宽度按通用最佳实践收敛（桌面 320–600px 区间，顶部居右的辅助搜索约 340–400px，
+     约可完整显示 27–30 个字符）：宽屏上限 320px、紧凑桌面 280px、平板 260px，
+     富余空间留在导航与工具组之间作为留白，不再无限制拉长。
+   ========================================================= */
+
+/* ---------- 桌面（≥961px）：顶栏内容向中间收拢，左组（品牌 + 导航）靠左、右组工具靠右，
+   搜索框弹性伸缩但封顶 320px ---------- */
+@media (min-width: 961px) {
+  .site-header { padding: 0 clamp(48px, 6vw, 160px); }
+  .header-inner {
+    max-width: 1400px;
+    margin-left: auto;
+    margin-right: auto;
+    justify-content: flex-start;
+    gap: 24px;
+    min-width: 0;
+  }
+  .brand,
+  .main-nav { flex: 0 0 auto; }
+  .main-nav { margin-left: 0; }
+  .header-actions {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+  .lang-picker,
+  .cart-btn { flex-shrink: 0; }
+  .search-box {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 320px;
+    min-width: 0;
+    padding: 0 14px;
+    gap: 8px;
+  }
+  .search-box svg { flex-shrink: 0; }
+  .search-box input { min-width: 0; }
+}
+
+/* 961–1180 紧凑桌面：沿用原紧凑字号 / 间距，搜索框随剩余空间伸缩（上限 280px） */
+@media (min-width: 961px) and (max-width: 1180px) {
+  .site-header { padding: 0 24px; }
+  .header-inner { gap: 16px; }
+  .search-box { max-width: 280px; padding: 0 12px; gap: 6px; }
+}
+
+/* 961–1120 英文：导航文案更长，再收一档字号 / 间距与语言按钮内边距，把宽度让给搜索框 */
+@media (min-width: 961px) and (max-width: 1120px) {
+  html[lang="en"] .site-header { padding: 0 20px; }
+  html[lang="en"] .header-inner { gap: 12px; }
+  html[lang="en"] .main-nav { gap: 8px; }
+  html[lang="en"] .main-nav a { font-size: 12px; }
+  html[lang="en"] .lang-btn { padding: 0 24px 0 8px; font-size: 12.5px; }
+}
+
+/* ---------- 平板（≤960px）：导航收进菜单，搜索框同样弹性伸展（上限 260px），工具组保持右对齐 ---------- */
+@media (max-width: 960px) {
+  .header-inner { gap: 10px; }
+  .header-actions {
+    flex: 1 1 0;
+    min-width: 0;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+  .lang-picker,
+  .cart-btn { flex-shrink: 0; }
+  .search-box {
+    flex: 1 1 0;
+    width: auto;
+    max-width: 260px;
+    min-width: 0;
+  }
+  .search-box svg { flex-shrink: 0; }
+  .search-box input { min-width: 0; }
+}
+
+/* 460–560：搜索框不再整块隐藏，改为短框保留可用性（更窄的手机 ≤459 仍隐藏，让位给品牌与购物车） */
+@media (max-width: 560px) {
+  .search-box {
+    display: flex;
+    flex: 1 1 0;
+    width: auto;
+    max-width: 280px;
+    min-width: 0;
+    height: 38px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+  .search-box svg { width: 14px; height: 14px; }
+  .search-box input { font-size: 13px; }
+}
+@media (max-width: 459px) {
+  .search-box { display: none; }
 }

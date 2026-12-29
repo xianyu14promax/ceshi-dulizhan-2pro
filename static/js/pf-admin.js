@@ -290,22 +290,55 @@
   }
 
   /* ================= 模块 1：数据看板 ================= */
+  const TODO_ICONS = {
+    ship: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.5h11v10h-11z"/><path d="M13.5 9.5h4l3 3v4h-7z"/><circle cx="6.5" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/></svg>',
+    returns: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13a4 4 0 0 1 0 8H8"/><path d="m8 5-4 4 4 4"/></svg>',
+    stock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/></svg>',
+    unpaid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>'
+  };
   async function renderDashboard() {
-    const res = await api('/overview');
+    const [res, ordersRes] = await Promise.all([
+      api('/overview'),
+      api('/orders?status=all'),
+      fetchProducts().catch(() => false)
+    ]);
     if (!res.ok || !res.stats) { if (res.status !== 401) showToast(res.error || '看板数据加载失败'); return; }
     const s = res.stats;
+
+    /* 待办条：待发货 / 待审核售后 / 库存预警 / 待付款（点击卡片跳对应列表并带上筛选） */
+    const orderCounts = (ordersRes && ordersRes.ok && ordersRes.counts) || {};
+    const products = Array.isArray(store.products) ? store.products : [];
+    const lowStock = products.filter(p => Number(p.stock) > 0 && Number(p.stock) < 30).length;
+    const soldOut = products.filter(p => Number(p.stock) === 0).length;
+    const todos = [
+      { key: 'ship', label: '待发货订单', num: Number(s.pendingOrders) || 0, hint: '已付款，等待填写物流单号', color: '#2F6B63', icon: 'ship' },
+      { key: 'returns', label: '待审核售后', num: Number(s.pendingReturns) || 0, hint: '退换 / 保修申请等待审核', color: '#E07A5F', icon: 'returns' },
+      { key: 'low', label: '库存预警', num: lowStock, hint: soldOut > 0 ? '库存不足 30 件 · 另有 ' + soldOut + ' 件已售罄' : '库存不足 30 件的商品', color: '#C98A2B', icon: 'stock' },
+      { key: 'unpaid', label: '待付款订单', num: Number(orderCounts.unpaid) || 0, hint: '买家下单后尚未完成支付', color: '#5B6770', icon: 'unpaid' }
+    ];
+    const todoTotal = todos.reduce((a, t) => a + t.num, 0);
+    const todoSub = $('dashTodoSub');
+    if (todoSub) todoSub.textContent = todoTotal > 0 ? '共 ' + todoTotal + ' 项待处理 · 点击卡片直达对应列表' : '当前没有待处理事项 · 点击卡片查看对应列表';
+    $('dashTodo').innerHTML = todos.map(t => `
+      <button type="button" class="adm-todo-item${t.num === 0 ? ' zero' : ''}" data-todo="${t.key}" aria-label="${esc(t.label)}：${t.num}">
+        <span class="adm-todo-main">
+          <span class="adm-todo-label">${esc(t.label)}</span>
+          <span class="adm-todo-num">${t.num}</span>
+          <span class="adm-todo-hint">${esc(t.hint)}</span>
+        </span>
+        <span class="adm-todo-icon" style="background:${t.color}" aria-hidden="true">${TODO_ICONS[t.icon] || ''}</span>
+      </button>`).join('');
+
     const cards = [
       { label: '独立访客数（UV）', value: String(s.visitors), target: 'events 表按访客 vid 去重统计' },
       { label: '加购率', value: Number(s.addCartRate).toFixed(1) + '%', target: '目标 ≥8%（加购访客 ÷ 独立访客）' },
       { label: '支付转化率', value: Number(s.conversionRate).toFixed(2) + '%', target: '已支付访客数 ÷ 独立访客数' },
       { label: '弃购率', value: s.hasCheckout ? Number(s.cartAbandonRate).toFixed(1) + '%' : '—', target: '未支付放弃的结算访客占比（1 − 支付访客 ÷ 发起结算访客）' },
-      { label: '累计订单 / 成交金额', value: s.orderCount + ' 笔 / ' + money(s.revenue), small: true, target: '已支付且未退款的订单笔数与实付总额' },
-      { label: '待发货订单', value: String(s.pendingOrders), target: '等待商家发货的订单数', alert: s.pendingOrders > 0 },
-      { label: '待审核售后', value: String(s.pendingReturns), target: '等待审核的退换 / 保修申请', alert: s.pendingReturns > 0 },
-      { label: '邮件订阅人数', value: String(s.subscriberCount), target: 'subscriptions 中有效（active）去重邮箱' }
+      { label: '累计订单 / 成交金额', value: s.orderCount + ' 笔 / ' + money(s.revenue), small: true, wide: true, target: '已支付且未退款的订单笔数与实付总额' },
+      { label: '邮件订阅人数', value: String(s.subscriberCount), wide: true, target: 'subscriptions 中有效（active）去重邮箱' }
     ];
     $('dashStats').innerHTML = cards.map(c => `
-      <div class="adm-stat${c.alert ? ' alert' : ''}">
+      <div class="adm-stat${c.alert ? ' alert' : ''}${c.wide ? ' wide' : ''}">
         ${c.alert ? '<span class="adm-stat-dot" aria-hidden="true"></span>' : ''}
         <div class="adm-stat-label">${esc(c.label)}</div>
         <div class="adm-stat-value${c.small ? ' sm' : ''}">${esc(c.value)}</div>
@@ -321,15 +354,25 @@
       const conv = i === 0 ? '100%' : (prev > 0 ? ((f.users / prev) * 100).toFixed(1) + '%' : '0%');
       const extra = f.key === 'purchase' ? `（有效支付订单 ${s.purchaseOrders} 笔）` : '';
       const text = `${f.name}：${f.users} 人（占上层 ${conv}）${extra}`;
-      const onBar = widthPct >= 55;
       return `<div class="adm-funnel-row">
         <div class="adm-funnel-name">${esc(f.name)}</div>
         <div class="adm-funnel-track">
-          <div class="adm-funnel-bar" style="width:${widthPct}%;background:${colors[i]}"></div>
-          <span class="adm-funnel-text" style="color:${onBar ? '#FFFFFF' : '#1F3A4D'}" title="${esc(text)}">${esc(text)}</span>
+          <div class="adm-funnel-bar" style="width:${widthPct}%;background:${colors[i] || colors[colors.length - 1]}"></div>
+          <span class="adm-funnel-text" title="${esc(text)}">${esc(text)}</span>
         </div>
       </div>`;
     }).join('');
+    /* 文字默认排在色条右侧（深色字、不压色条）；色条太宽右侧放不下、但条内放得下时，才改为条内白字 */
+    $('dashFunnel').querySelectorAll('.adm-funnel-row').forEach(row => {
+      const track = row.querySelector('.adm-funnel-track');
+      const bar = row.querySelector('.adm-funnel-bar');
+      const txt = row.querySelector('.adm-funnel-text');
+      if (!track || !bar || !txt) return;
+      const trackW = track.clientWidth;
+      const barW = bar.getBoundingClientRect().width;
+      const textW = txt.scrollWidth;
+      if (barW + textW + 28 > trackW && barW >= textW + 28) txt.classList.add('inside');
+    });
 
     const trend = s.trend7d || [];
     const maxTotal = Math.max.apply(null, trend.map(d => Number(d.total) || 0).concat([1]));
@@ -361,6 +404,25 @@
         </tr>`;
       }).join('') : '<tr><td colspan="6" class="adm-empty-cell">暂无订单。点击右上角「生成演示数据」，或到前台商城真实下一单。</td></tr>'}</tbody>`;
   }
+  $('dashTodo').addEventListener('click', e => {
+    const btn = e.target.closest('[data-todo]');
+    if (!btn) return;
+    const key = btn.dataset.todo;
+    if (key === 'ship' || key === 'unpaid') {
+      orderState.status = key === 'ship' ? '0' : 'unpaid';
+      orderState.keyword = '';
+      if (getHashModule() === 'orders') renderOrdersAdmin(); else location.hash = '#orders';
+    } else if (key === 'returns') {
+      returnState.status = '待审核';
+      if (getHashModule() === 'returns') renderReturnsAdmin(); else location.hash = '#returns';
+    } else if (key === 'low') {
+      prodState.status = 'low';
+      prodState.cat = 'all';
+      prodState.keyword = '';
+      prodState.page = 1;
+      if (getHashModule() === 'products') renderProducts(); else location.hash = '#products';
+    }
+  });
   $('dashOrders').addEventListener('click', e => {
     const shipBtn = e.target.closest('[data-dash-ship]');
     if (shipBtn) { openShipModal(shipBtn.dataset.dashShip, false); return; }
@@ -459,6 +521,10 @@
     $('prodPager').innerHTML = pager;
   }
   async function renderProducts() {
+    /* 从看板待办卡片跳进来时，筛选控件要跟 prodState 保持一致 */
+    if ($('prodCat').value !== prodState.cat) $('prodCat').value = prodState.cat;
+    if ($('prodStatus').value !== prodState.status) $('prodStatus').value = prodState.status;
+    if ($('prodKeyword').value !== prodState.keyword) $('prodKeyword').value = prodState.keyword;
     if (!(await fetchProducts())) return;
     renderProductsTable();
   }
@@ -883,7 +949,7 @@
           <td><b>${esc(o.id)}</b><div class="adm-cell-sub">${esc(o.date || '—')}</div></td>
           <td><div>${esc(addr.fName || '—')}</div><div class="adm-cell-sub">${esc(o.email || '')}</div></td>
           <td><div class="adm-cell-clip" title="${esc(fullItems)}">${names || '—'}${more}</div></td>
-          <td><b>${money(o.total)}</b><div class="adm-cell-sub">${esc(o.payName || '在线支付')}</div></td>
+          <td><b>${money(o.total)}</b><div class="adm-cell-sub adm-nowrap">${esc(o.payName || '在线支付')}</div></td>
           <td>${orderStatusBadge(o)}</td>
           <td>${o.trackingNo ? `<span class="adm-track-no">${esc(o.trackingNo)}</span>${o.shippingCarrier ? `<div class="adm-cell-sub">${esc(o.shippingCarrier)}</div>` : ''}` : '—'}</td>
           <td><div class="adm-row-actions">${actions}</div></td>

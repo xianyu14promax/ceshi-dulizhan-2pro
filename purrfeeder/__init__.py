@@ -13,6 +13,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DATABASE_URL = "postgresql://postgres@127.0.0.1:55432/purrfeeder"
 
 
+def _static_version(filename: str) -> str:
+    """静态资源版本号（取文件 mtime），拼到 URL 的 ?v= 上，避免浏览器/代理沿用旧缓存。"""
+    try:
+        return str(int((BASE_DIR / "static" / filename).stat().st_mtime))
+    except OSError:
+        return "0"
+
+
 def _load_or_create_secret(env_name: str, filename: str) -> str:
     """读取密钥：环境变量优先 → data/ 下本地密钥文件 → 自动生成并落盘（已 gitignore）。"""
     env_value = (os.environ.get(env_name) or "").strip()
@@ -101,7 +109,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.context_processor
     def inject_globals():
         lang = getattr(g, "lang", "zh")
-        return {"lang": lang, "t": get_text(lang)}
+        return {"lang": lang, "t": get_text(lang), "static_v": _static_version}
 
     from .admin_api import bp as admin_api_bp
     from .api import bp as api_bp

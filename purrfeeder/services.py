@@ -37,6 +37,19 @@ REVIEW_AUTHOR_EN = {
     "周女士": "Ms. Zhou",
     "王女士": "Ms. Wang",
     "李先生": "Mr. Li",
+    "张女士": "Ms. Zhang",
+    "赵女士": "Ms. Zhao",
+    "刘先生": "Mr. Liu",
+    "杨先生": "Mr. Yang",
+    "孙先生": "Mr. Sun",
+    "高先生": "Mr. Gao",
+    "何女士": "Ms. He",
+    "郑女士": "Ms. Zheng",
+    "吴先生": "Mr. Wu",
+    "黄先生": "Mr. Huang",
+    "林女士": "Ms. Lin",
+    "孙女士": "Ms. Sun",
+    "马先生": "Mr. Ma",
 }
 
 

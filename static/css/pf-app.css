@@ -1,10 +1,311 @@
 /* Dynamic-site additions. Keeps the original PurrFeeder visual language. */
 
+/* 语言切换：与主按钮（#2F6B63 深青底 / 白色加粗字 / 10px 圆角 / 右侧箭头）对齐 */
+.lang-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.lang-picker::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 13px;
+  height: 13px;
+  margin-top: -6.5px;
+  pointer-events: none;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  transition: transform .18s ease;
+}
+
+.lang-picker.is-open::after { transform: rotate(180deg); }
+
 select.lang-btn {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  height: 40px;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  padding: 0 32px 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background-color: #2F6B63;
+  color: #ffffff;
   font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: .3px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   cursor: pointer;
-  padding: 0 8px;
-  max-width: 112px;
+  box-shadow: 0 4px 10px rgba(47, 107, 99, .18);
+  transition: background-color .18s ease, box-shadow .18s ease, transform .12s ease, color .18s ease;
+}
+
+select.lang-btn:hover {
+  background-color: #245850;
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 8px 16px rgba(47, 107, 99, .24);
+}
+
+select.lang-btn:active { transform: translateY(1px); }
+
+select.lang-btn:focus-visible {
+  outline: 2px solid #2F6B63 !important;
+  outline-offset: 2px !important;
+  border-radius: 10px !important;
+}
+
+select.lang-btn option {
+  background: #ffffff;
+  color: #1F3A4D;
+  font-weight: 600;
+}
+
+/* 自定义下拉面板：替代系统原生灰底下拉 */
+.lang-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 130;
+  min-width: 152px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid #E5E1D8;
+  border-radius: 12px;
+  box-shadow: 0 16px 36px rgba(31, 58, 77, .16), 0 2px 6px rgba(31, 58, 77, .06);
+  animation: langMenuIn .16s ease-out;
+}
+
+.lang-menu[hidden] { display: none; }
+.lang-menu:focus,
+.lang-menu:focus-visible { outline: none !important; border-radius: 12px !important; }
+
+@keyframes langMenuIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.lang-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 38px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px;
+  color: #1F3A4D;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.lang-option + .lang-option { margin-top: 2px; }
+
+.lang-option:hover,
+.lang-option.is-active {
+  background: #EEF4F2;
+  color: #2F6B63;
+}
+
+.lang-option[aria-selected="true"] {
+  background: #F1F7F7;
+  color: #2F6B63;
+  font-weight: 700;
+}
+
+.lang-option[aria-selected="true"]:hover,
+.lang-option[aria-selected="true"].is-active { background: #E4EFEC; }
+
+.lang-option-check {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #2F6B63;
+  opacity: 0;
+}
+
+.lang-option[aria-selected="true"] .lang-option-check { opacity: 1; }
+
+@media (max-width: 1180px) and (min-width: 961px) {
+  select.lang-btn { display: block; height: 38px; padding: 0 28px 0 10px; font-size: 13px; max-width: 128px; }
+  .lang-picker::after { right: 10px; width: 12px; height: 12px; margin-top: -6px; }
+}
+
+@media (max-width: 960px) {
+  select.lang-btn { display: block; height: 40px; padding: 0 30px 0 12px; font-size: 14px; max-width: 132px; }
+}
+
+@media (max-width: 560px) {
+  select.lang-btn { display: block; height: 38px; padding: 0 26px 0 10px; font-size: 12px; letter-spacing: 0; max-width: 108px; }
+  .lang-picker::after { right: 8px; width: 11px; height: 11px; margin-top: -5.5px; }
+  .lang-menu { min-width: 136px; }
+  .lang-option { min-height: 36px; font-size: 13px; }
+}
+
+/* =========================================================
+   商品列表筛选下拉（适用宠物 / 家庭类型 / 粮仓容量）
+   保持原有浅色配色（米白底 + 浅描边 + 深灰字），只替换原生下拉面板
+   ========================================================= */
+.pf-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.pf-select::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  pointer-events: none;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%234D5450' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  opacity: .72;
+  transition: transform .18s ease, opacity .18s ease;
+}
+
+.pf-select:hover::after { opacity: 1; }
+.pf-select.is-open::after { transform: rotate(180deg); opacity: 1; }
+
+.filter-item .pf-select select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  display: block;
+  box-sizing: border-box;
+  width: 122px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 34px 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background-color: var(--field);
+  color: #4d5450;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+
+.filter-item .pf-select select:hover { border-color: #D6CFC2; }
+
+/* 聚焦 / 展开时不套青绿色描边与光圈，只做极轻的暖灰描深 + 柔和投影，保持原有配色 */
+.filter-item .pf-select select:focus,
+.filter-item .pf-select.is-open select {
+  outline: none;
+  border-color: #CFC7B8;
+  box-shadow: 0 2px 8px rgba(31, 46, 50, .07);
+}
+
+.filter-item .pf-select select:focus-visible {
+  outline: none !important;
+  border-radius: 8px !important;
+  border-color: #CFC7B8;
+  box-shadow: 0 0 0 3px rgba(31, 46, 50, .09);
+}
+
+.filter-item .pf-select select option {
+  background: #ffffff;
+  color: #4d5450;
+}
+
+.pf-select-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 120;
+  min-width: 100%;
+  width: max-content;
+  max-width: 260px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 14px 30px rgba(31, 58, 77, .14), 0 2px 6px rgba(31, 58, 77, .05);
+  animation: pfSelectIn .16s ease-out;
+}
+
+.pf-select-menu[hidden] { display: none; }
+.pf-select-menu:focus,
+.pf-select-menu:focus-visible { outline: none !important; border-radius: 12px !important; }
+
+@keyframes pfSelectIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.pf-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 36px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px;
+  color: #4d5450;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .14s ease, color .14s ease;
+}
+
+.pf-select-option + .pf-select-option { margin-top: 2px; }
+
+.pf-select-option:hover,
+.pf-select-option.is-active { background: #F7F5F0; }
+
+.pf-select-option[aria-selected="true"] {
+  background: #F1EEE6;
+  color: var(--ink-deep);
+  font-weight: 700;
+}
+
+.pf-select-option[aria-selected="true"]:hover,
+.pf-select-option[aria-selected="true"].is-active { background: #ECE8DF; }
+
+.pf-select-check {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--ink-deep);
+  opacity: 0;
+}
+
+.pf-select-option[aria-selected="true"] .pf-select-check { opacity: 1; }
+
+@media (max-width: 560px) {
+  .filter-item .pf-select select { width: 108px; padding: 0 30px 0 10px; font-size: 13px; }
+  .pf-select::after { right: 10px; width: 11px; height: 11px; margin-top: -5.5px; }
+  .pf-select-menu { min-width: 132px; padding: 5px; }
+  .pf-select-option { min-height: 34px; font-size: 13px; }
 }
 
 a.cart-btn {

@@ -1,0 +1,409 @@
+{% extends 'base.html' %}
+{% block content %}
+<main class="about-page">
+
+  <!-- ============ 首屏：满屏大图 + 渐变遮罩 ============ -->
+  <section class="about-hero">
+    <picture class="about-hero-pic">
+      <source media="(max-width: 860px)" srcset="{{ url_for('static', filename='images/about-hero.jpg') }}">
+      <img class="about-hero-bg" src="{{ url_for('static', filename='images/about-hero-wide.jpg') }}" alt="{{ t.about_hero_img_alt }}">
+    </picture>
+    <div class="about-hero-shade" aria-hidden="true"></div>
+    <div class="about-hero-copy">
+      <span class="about-kicker">PurrFeeder · Est. 2023</span>
+      <h1>{{ t.about_hero_hello }}</h1>
+      <p class="about-hero-lead">{{ t.about_hero_lead }}</p>
+      <div class="about-hero-actions">
+        <a class="about-btn light" href="{{ url_for('views.products') }}">
+          {{ t.about_hero_cta_products }}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+        </a>
+        <a class="about-hero-link" href="#story">
+          {{ t.about_hero_cta_story }}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M6 13l6 6 6-6"/></svg>
+        </a>
+      </div>
+      <div class="about-hero-meta">
+        <span>Est. 2023</span>
+        <span>Xiamen · China</span>
+        <span>Smart Pet Feeder</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 跑马灯 ============ -->
+  <div class="about-marquee" aria-hidden="true">
+    <div class="about-marquee-track">
+      <span>{{ t.about_marquee }}</span>
+      <span>{{ t.about_marquee }}</span>
+    </div>
+  </div>
+
+  <!-- ============ 我们相信：大字主张 + 左右交替 ============ -->
+  <section class="about-beliefs" id="values">
+    <div class="about-center-head about-reveal">
+      <span class="about-kicker">{{ t.about_values_eyebrow }}</span>
+      <h2>{{ t.about_values_title_1 }}<br>{{ t.about_values_title_2 }}</h2>
+      <p>{{ t.about_values_desc }}</p>
+    </div>
+
+    <article class="about-spread about-reveal">
+      <div class="about-spread-media">
+        <img src="{{ url_for('static', filename='images/product_1_cat.jpg') }}" alt="{{ t.about_value1_title }}" loading="lazy">
+      </div>
+      <div class="about-spread-copy">
+        <span class="about-index">01</span>
+        <span class="about-kicker">{{ t.about_value1_title }}</span>
+        <h3>{{ t.about_belief1_title_1 }}<br>{{ t.about_belief1_title_2 }}</h3>
+        <p>{{ t.about_value1_desc }}</p>
+        <a class="about-text-link" href="{{ url_for('views.products') }}">{{ t.about_belief_link }}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+    </article>
+
+    <article class="about-spread reverse about-reveal">
+      <div class="about-spread-media">
+        <img src="{{ url_for('static', filename='images/detail-hero.png') }}" alt="{{ t.about_belief2_alt }}" loading="lazy">
+      </div>
+      <div class="about-spread-copy">
+        <span class="about-index">02</span>
+        <span class="about-kicker">{{ t.about_value2_title }}</span>
+        <h3>{{ t.about_belief2_title_1 }}<br>{{ t.about_belief2_title_2 }}</h3>
+        <p>{{ t.about_value2_desc }}</p>
+        <a class="about-text-link" href="{{ url_for('views.products') }}">{{ t.about_belief_link }}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+    </article>
+
+    <article class="about-spread about-reveal">
+      <div class="about-spread-media">
+        <img src="{{ url_for('static', filename='images/product_1_silent.jpg') }}" alt="{{ t.about_value3_title }}" loading="lazy">
+      </div>
+      <div class="about-spread-copy">
+        <span class="about-index">03</span>
+        <span class="about-kicker">{{ t.about_value3_title }}</span>
+        <h3>{{ t.about_belief3_title_1 }}<br>{{ t.about_belief3_title_2 }}</h3>
+        <p>{{ t.about_value3_desc }}</p>
+        <a class="about-text-link" href="{{ url_for('views.policy') }}#returns">{{ t.about_proof_link }}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============ 横向照片墙 ============ -->
+  <section class="about-gallery" id="gallery">
+    <div class="about-gallery-head about-reveal">
+      <div>
+        <span class="about-kicker">{{ t.about_gallery_kicker }}</span>
+        <h2>{{ t.about_gallery_title }}</h2>
+      </div>
+      <div class="about-gallery-nav">
+        <button type="button" class="about-rail-btn" data-rail="prev" aria-label="{{ t.about_gallery_prev }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+        </button>
+        <button type="button" class="about-rail-btn" data-rail="next" aria-label="{{ t.about_gallery_next }}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="about-rail" id="aboutRail">
+      <figure class="about-rail-card">
+        <img src="{{ url_for('static', filename='images/home-hero.jpg') }}" alt="{{ t.about_gallery1_alt }}" loading="lazy">
+        <figcaption>{{ t.about_gallery1_cap }}</figcaption>
+      </figure>
+      <figure class="about-rail-card">
+        <img src="{{ url_for('static', filename='images/product_1_dog.jpg') }}" alt="{{ t.about_gallery2_alt }}" loading="lazy">
+        <figcaption>{{ t.about_gallery2_cap }}</figcaption>
+      </figure>
+      <figure class="about-rail-card">
+        <img src="{{ url_for('static', filename='images/product_1_large.jpg') }}" alt="{{ t.about_gallery3_alt }}" loading="lazy">
+        <figcaption>{{ t.about_gallery3_cap }}</figcaption>
+      </figure>
+      <figure class="about-rail-card">
+        <img src="{{ url_for('static', filename='images/detail-demo.png') }}" alt="{{ t.about_gallery4_alt }}" loading="lazy">
+        <figcaption>{{ t.about_gallery4_cap }}</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============ 品牌故事 + 大字引言 + 数字 ============ -->
+  <section class="about-story" id="story">
+    <div class="about-story-top about-reveal">
+      <div class="about-story-heading">
+        <span class="about-kicker">{{ t.about_story_eyebrow }}</span>
+        <h2>{{ t.about_story_title }}</h2>
+      </div>
+      <div class="about-story-body">
+        <p>{{ t.about_story_p1 }}</p>
+        <p>{{ t.about_story_p2 }}</p>
+        <p class="about-story-em">{{ t.about_story_p3 }}</p>
+      </div>
+    </div>
+
+    <blockquote class="about-bigquote about-reveal">
+      <span class="about-kicker light">{{ t.about_story_quote_label }}</span>
+      <p>“{{ t.about_founder_quote }}”</p>
+      <footer>
+        <span class="about-quote-mark" aria-hidden="true">林</span>
+        <cite>{{ t.about_founder_name }}</cite>
+      </footer>
+    </blockquote>
+
+    <div class="about-numbers" aria-label="{{ t.about_stats_aria }}">
+      <div class="about-number about-reveal"><strong>{{ t.about_stat_1_num }}</strong><span>{{ t.about_stat_1_label }}</span></div>
+      <div class="about-number about-reveal"><strong>{{ t.about_stat_2_num }}</strong><span>{{ t.about_stat_2_label }}</span></div>
+      <div class="about-number about-reveal"><strong>{{ t.about_stat_3_num }}</strong><span>{{ t.about_stat_3_label }}</span></div>
+      <div class="about-number about-reveal"><strong>{{ t.about_stat_4_num }}</strong><span>{{ t.about_stat_4_label }}</span></div>
+    </div>
+  </section>
+
+  <!-- ============ 发展历程 ============ -->
+  <section class="about-journey" id="journey">
+    <div class="about-journey-head about-reveal">
+      <span class="about-kicker">{{ t.about_timeline_eyebrow }}</span>
+      <h2>{{ t.about_timeline_title }}</h2>
+    </div>
+    <ol class="about-milestones about-reveal">
+      <li>
+        <span class="about-year">{{ t.about_m1_year }}</span>
+        <h3>{{ t.about_m1_title }}</h3>
+        <p>{{ t.about_m1_desc }}</p>
+      </li>
+      <li>
+        <span class="about-year">{{ t.about_m2_year }}</span>
+        <h3>{{ t.about_m2_title }}</h3>
+        <p>{{ t.about_m2_desc }}</p>
+      </li>
+      <li>
+        <span class="about-year">{{ t.about_m3_year }}</span>
+        <h3>{{ t.about_m3_title }}</h3>
+        <p>{{ t.about_m3_desc }}</p>
+      </li>
+      <li>
+        <span class="about-year">{{ t.about_m4_year }}</span>
+        <h3>{{ t.about_m4_title }}</h3>
+        <p>{{ t.about_m4_desc }}</p>
+      </li>
+      <li>
+        <span class="about-year">{{ t.about_m5_year }}</span>
+        <h3>{{ t.about_m5_title }}</h3>
+        <p>{{ t.about_m5_desc }}</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ============ 团队成员 ============ -->
+  <section class="about-team" id="team">
+    <div class="about-team-head about-reveal">
+      <div>
+        <span class="about-kicker">{{ t.about_team_eyebrow }}</span>
+        <h2>{{ t.about_team_title }}</h2>
+      </div>
+      <p>{{ t.about_team_desc }}</p>
+    </div>
+    <div class="about-people">
+      <article class="about-person about-reveal">
+        <span class="about-person-initial" aria-hidden="true">{{ t.about_team_initial1 }}</span>
+        <h3>{{ t.about_team1_name }}</h3>
+        <span class="about-role">{{ t.about_team1_role }}</span>
+        <p>{{ t.about_team1_bio }}</p>
+      </article>
+      <article class="about-person about-reveal">
+        <span class="about-person-initial" aria-hidden="true">{{ t.about_team_initial2 }}</span>
+        <h3>{{ t.about_team2_name }}</h3>
+        <span class="about-role">{{ t.about_team2_role }}</span>
+        <p>{{ t.about_team2_bio }}</p>
+      </article>
+      <article class="about-person about-reveal">
+        <span class="about-person-initial" aria-hidden="true">{{ t.about_team_initial3 }}</span>
+        <h3>{{ t.about_team3_name }}</h3>
+        <span class="about-role">{{ t.about_team3_role }}</span>
+        <p>{{ t.about_team3_bio }}</p>
+      </article>
+      <article class="about-person about-reveal">
+        <span class="about-person-initial" aria-hidden="true">{{ t.about_team_initial4 }}</span>
+        <h3>{{ t.about_team4_name }}</h3>
+        <span class="about-role">{{ t.about_team4_role }}</span>
+        <p>{{ t.about_team4_bio }}</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ============ 品质与信任 ============ -->
+  <section class="about-trust" id="proof">
+    <div class="about-trust-head about-reveal">
+      <span class="about-kicker light">{{ t.about_proof_eyebrow }}</span>
+      <h2>{{ t.about_proof_title_1 }}<br>{{ t.about_proof_title_2 }}</h2>
+      <p>{{ t.about_proof_desc }}</p>
+    </div>
+    <div class="about-trust-grid">
+      <div class="about-trust-item about-reveal">
+        <strong>{{ t.about_proof1_title }}</strong>
+        <p>{{ t.about_proof1_desc }}</p>
+      </div>
+      <div class="about-trust-item about-reveal">
+        <strong>{{ t.about_proof2_title }}</strong>
+        <p>{{ t.about_proof2_desc }}</p>
+      </div>
+      <div class="about-trust-item about-reveal">
+        <strong>{{ t.about_proof3_title }}</strong>
+        <p>{{ t.about_proof3_desc }}</p>
+      </div>
+      <div class="about-trust-item about-reveal">
+        <strong>{{ t.about_proof4_title }}</strong>
+        <p>{{ t.about_proof4_desc }}</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 买家口碑 ============ -->
+  {% if reviews %}
+  <section class="about-reviews" id="reviews" aria-label="{{ t.about_reviews_aria }}">
+    <div class="about-reviews-top about-reveal">
+      <div class="about-reviews-head">
+        <span class="about-kicker">{{ t.about_reviews_eyebrow }}</span>
+        <h2>{{ t.about_reviews_title }}</h2>
+        <p>{{ t.about_reviews_desc }}</p>
+      </div>
+      {% if review_count %}
+      <div class="about-reviews-score">
+        <strong>{{ '%.1f'|format(review_avg) }}<small>{{ t.about_reviews_rating_out_of }}</small></strong>
+        <div class="about-review-stars" aria-hidden="true">
+          {% for i in range(1, 6) %}<svg class="{{ 'on' if review_avg >= i - 0.5 else '' }}" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
+        </div>
+        <span>{{ t.about_reviews_rating_count.replace('{count}', review_count|string) }}</span>
+      </div>
+      {% endif %}
+    </div>
+    <div class="about-review-grid">
+      {% for r in reviews %}
+      <article class="about-review about-reveal">
+        <div class="about-review-stars" aria-label="{{ t.rating_prefix }}{{ r.rating }}{{ t.rating_suffix }}">
+          {% for i in range(1, 6) %}<svg class="{{ 'on' if r.rating >= i else '' }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
+        </div>
+        <blockquote>“{{ r.display_text }}”</blockquote>
+        <footer>
+          <div class="about-review-person">
+            <span class="about-review-avatar" aria-hidden="true">{{ r.display_avatar }}</span>
+            <div class="about-review-who">
+              <strong>{{ r.display_author }}</strong>
+              <small>{{ r.display_location }}</small>
+            </div>
+          </div>
+          {% if r.display_product_name %}
+          <a class="about-review-product" href="{{ r.product_url }}">{{ r.display_product_name }}</a>
+          {% endif %}
+        </footer>
+      </article>
+      {% endfor %}
+    </div>
+    <div class="about-reviews-foot about-reveal">
+      <a class="about-text-link" href="{{ url_for('views.home') }}#reviews">{{ t.about_reviews_more }}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ============ 常见问题 ============ -->
+  <section class="about-faq" id="faq">
+    <div class="about-faq-grid">
+      <div class="about-faq-intro about-reveal">
+        <span class="about-kicker">{{ t.about_faq_eyebrow }}</span>
+        <h2>{{ t.about_faq_title }}</h2>
+        <p>{{ t.about_faq_desc }}</p>
+        <a class="about-text-link" href="{{ url_for('views.policy') }}#support">{{ t.about_faq_more }}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+        </a>
+      </div>
+      <div class="about-faq-list about-reveal">
+        <details class="about-faq-item" open>
+          <summary>{{ t.about_faq1_q }}</summary>
+          <p>{{ t.about_faq1_a }}</p>
+        </details>
+        <details class="about-faq-item">
+          <summary>{{ t.about_faq2_q }}</summary>
+          <p>{{ t.about_faq2_a }}</p>
+        </details>
+        <details class="about-faq-item">
+          <summary>{{ t.about_faq3_q }}</summary>
+          <p>{{ t.about_faq3_a }}</p>
+        </details>
+        <details class="about-faq-item">
+          <summary>{{ t.about_faq4_q }}</summary>
+          <p>{{ t.about_faq4_a }}</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 联系我们 ============ -->
+  <section class="about-contact" id="contact">
+    <div class="about-contact-cta about-reveal">
+      <span class="about-kicker light">{{ t.about_contact_eyebrow }}</span>
+      <h2>{{ t.about_contact_title }}</h2>
+      <p>{{ t.about_contact_desc }}</p>
+      <div class="about-contact-actions">
+        <a class="about-btn light" href="{{ url_for('views.policy') }}#support">{{ t.about_contact_card_cta }}</a>
+        <a class="about-btn outline-light" href="{{ url_for('views.products') }}">{{ t.about_contact_cta_products }}</a>
+      </div>
+    </div>
+    <dl class="about-contact-details about-reveal">
+      <div>
+        <dt>{{ t.about_contact_company_label }}</dt>
+        <dd>{{ t.about_contact_company }}</dd>
+      </div>
+      <div>
+        <dt>{{ t.about_contact_address_label }}</dt>
+        <dd>{{ t.about_contact_address }}</dd>
+      </div>
+      <div>
+        <dt>{{ t.about_contact_email_label }}</dt>
+        <dd><a href="mailto:support@purrfeeder.com">support@purrfeeder.com</a></dd>
+      </div>
+      <div>
+        <dt>{{ t.about_contact_phone_label }}</dt>
+        <dd><a href="tel:+8613800001234">+86 138 0000 1234</a></dd>
+      </div>
+      <div class="about-contact-hours">
+        <dt>{{ t.about_contact_hours_label }}</dt>
+        <dd>{{ t.policy_support_hours_desc }}</dd>
+      </div>
+    </dl>
+  </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var rail = document.getElementById('aboutRail');
+  if (rail) {
+    document.querySelectorAll('.about-rail-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var dir = btn.getAttribute('data-rail') === 'prev' ? -1 : 1;
+        rail.scrollBy({ left: dir * Math.min(rail.clientWidth * 0.8, 480), behavior: 'smooth' });
+      });
+    });
+  }
+
+  var page = document.querySelector('.about-page');
+  if (page && 'IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var items = page.querySelectorAll('.about-reveal');
+    page.classList.add('about-reveal-ready');
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-in');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
+    items.forEach(function (el) { io.observe(el); });
+  }
+})();
+</script>
+{% endblock %}

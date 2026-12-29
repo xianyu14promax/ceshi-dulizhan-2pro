@@ -17,7 +17,7 @@
     <!-- 分类标签 -->
     <div class="tabs" id="tabs">
       {% for tab in tabs %}
-      <a class="tab {{ 'active' if tab.active else '' }}" href="{{ tab.url }}" data-cat="{{ tab.key }}">{{ tab.label }}</a>
+      <a class="tab {{ 'active' if tab.active else '' }}" href="{{ tab.url }}" data-cat="{{ tab.key }}">{{ t.get('tab_cat_' ~ tab.key, tab.label) }}</a>
       {% endfor %}
     </div>
 
@@ -74,7 +74,7 @@
           <a class="card-title" href="{{ p.url }}">{{ p.display_name }}</a>
           <div class="card-price">${{ '%.2f'|format(p.price) }}{% if p.origin_price %} <span class="price-origin">${{ '%.2f'|format(p.origin_price) }}</span>{% endif %}</div>
           <div class="stars" aria-label="{{ t.rating_prefix }}{{ p.rating }}{{ t.rating_suffix }}">
-            {% for _ in range(5) %}<svg viewBox="0 0 24 24" fill="#E07A5F" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
+            {% for i in range(1, 6) %}{% set frac = [[p.rating - (i - 1), 0]|max, 1]|min %}<span class="star-part" style="--fill: {{ '%.1f'|format(frac * 100) }}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg><span class="star-part-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg></span></span>{% endfor %}
             <span class="rating-text">{{ p.rating }}</span>
           </div>
           {% set soldout = (p.stock|int) <= 0 %}

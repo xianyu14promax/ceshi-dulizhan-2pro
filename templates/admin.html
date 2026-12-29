@@ -68,12 +68,15 @@
   }
   .adm-nav a.active .adm-badge { background: #fff; color: #B4492F; }
   .adm-side-foot { padding: 12px 14px 16px; border-top: 1px solid #EFEAE1; display: flex; flex-direction: column; gap: 6px; }
-  .adm-side-link {
-    display: flex; align-items: center; min-height: 38px; padding: 0 10px; border-radius: 8px;
-    border: 1px solid #E5E1D8; background: #fff; color: #1F3A4D; font-size: 13px; cursor: pointer;
-    font-family: inherit; width: 100%; text-align: left;
+  .adm-sidebar .adm-side-link {
+    display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 10px;
+    border: 1px solid #2F6B63; background: #2F6B63; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+    font-family: inherit; width: 100%; text-align: left; white-space: nowrap; transition: background .15s, border-color .15s, color .15s;
   }
-  .adm-side-link:hover { border-color: #2F6B63; color: #2F6B63; }
+  .adm-sidebar .adm-side-link svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .adm-sidebar .adm-side-link:hover { background: #275C55; border-color: #275C55; color: #fff; }
+  .adm-sidebar .adm-side-link.adm-side-link-coral { border-color: #E07A5F; background: #E07A5F; color: #fff; }
+  .adm-sidebar .adm-side-link.adm-side-link-coral:hover { background: #D2694E; border-color: #D2694E; color: #fff; }
 
   /* ---------------- 主区域 ---------------- */
   .adm-main { margin-left: 232px; min-width: 0; }
@@ -174,7 +177,8 @@
   .adm-prod-cat { display: inline-block; margin-top: 3px; font-size: 11px; color: #5B6770; background: #F3F6F5; padding: 1px 6px; border-radius: 6px; }
   .adm-origin { font-size: 11.5px; color: #5B6770; text-decoration: line-through; margin-top: 2px; }
   .adm-reason { max-width: 220px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
-  .adm-track-no { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #1F3A4D; word-break: break-all; }
+  .adm-track-no { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #1F3A4D; white-space: nowrap; }
+  .adm-cell-sub.adm-nowrap { white-space: nowrap; }
 
   /* 第二步：轮播 / 热销 / 评论 / 多图编辑器 */
   .adm-banner-thumb { width: 132px; height: 48px; object-fit: cover; border-radius: 7px; border: 1px solid #E5E1D8; background: #F7F5F0; display: block; }
@@ -227,13 +231,38 @@
   .adm-stat-value.sm { font-size: 18px; line-height: 1.5; }
   .adm-stat-target { font-size: 11.5px; color: #5B6770; margin-top: 4px; line-height: 1.5; }
   .adm-stat.alert .adm-stat-value { color: #B4492F; }
+  .adm-stat.wide { grid-column: span 2; }
   .adm-stat-dot { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: #E07A5F; }
+
+  /* 今日待办条（大数字 + 彩色图标块，点击直达对应列表） */
+  .adm-todo-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 8px 2px; }
+  .adm-todo-head b { font-size: 14px; color: #1F3A4D; }
+  .adm-todo-head span { font-size: 12px; color: #5B6770; }
+  .adm-todo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .adm-todo-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0;
+    padding: 12px 12px 12px 16px; background: #fff; border: 1px solid #E5E1D8; border-radius: 16px;
+    box-shadow: 0 2px 10px rgba(31, 58, 77, .05); cursor: pointer; font-family: inherit; text-align: left;
+    transition: border-color .15s, box-shadow .15s, transform .15s;
+  }
+  .adm-todo-item:hover { border-color: #2F6B63; box-shadow: 0 6px 18px rgba(31, 58, 77, .10); transform: translateY(-1px); }
+  .adm-todo-item:focus-visible { outline: 2px solid #2F6B63; outline-offset: 2px; }
+  .adm-todo-main { display: block; min-width: 0; flex: 1; }
+  .adm-todo-label { display: block; font-size: 12.5px; color: #5B6770; line-height: 1.4; }
+  .adm-todo-num { display: block; font-size: 28px; font-weight: 700; color: #B4492F; line-height: 1.2; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .adm-todo-item.zero .adm-todo-num { color: #1F3A4D; }
+  .adm-todo-hint { display: block; font-size: 11.5px; color: #5B6770; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .adm-todo-icon { width: 44px; height: 44px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
+  .adm-todo-item.zero .adm-todo-icon { opacity: .35; }
+  .adm-todo-icon svg { width: 22px; height: 22px; }
+
   .adm-dash-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
   .adm-funnel-row { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
   .adm-funnel-name { width: 104px; flex-shrink: 0; font-size: 13px; color: #1F3A4D; font-weight: 600; }
   .adm-funnel-track { flex: 1; min-width: 0; background: #F3F6F5; border-radius: 10px; overflow: hidden; height: 34px; display: flex; align-items: center; position: relative; }
   .adm-funnel-bar { height: 100%; border-radius: 10px; min-width: 120px; flex-shrink: 0; }
-  .adm-funnel-text { position: absolute; left: 12px; right: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #1F3A4D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .adm-funnel-text { flex: 1; min-width: 0; padding: 0 8px 0 10px; font-size: 12px; color: #1F3A4D; line-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .adm-funnel-text.inside { position: absolute; left: 12px; right: 8px; top: 0; padding: 0; color: #FFFFFF; }
 
   .adm-trend { display: flex; align-items: stretch; gap: 8px; height: 206px; padding: 4px 2px 0; margin-top: 4px; }
   .adm-trend-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; height: 100%; }
@@ -280,6 +309,7 @@
   /* ---------------- 响应式：≤980px 侧栏收起为横向可滚动标签栏 ---------------- */
   @media (max-width: 1180px) {
     .adm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .adm-todo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 1024px) {
     .adm-dash-grid { grid-template-columns: minmax(0, 1fr); }
@@ -291,7 +321,7 @@
     .adm-nav a { min-height: 38px; padding: 0 11px; font-size: 13px; flex-shrink: 0; border: 1px solid #E5E1D8; }
     .adm-nav a.active { border-color: #2F6B63; }
     .adm-side-foot { flex-direction: row; flex-wrap: wrap; padding: 8px 12px 12px; border-top: 0; gap: 8px; }
-    .adm-side-link { width: auto; min-height: 34px; font-size: 12.5px; padding: 0 10px; }
+    .adm-sidebar .adm-side-link { width: auto; min-height: 34px; font-size: 12.5px; padding: 0 10px; }
     .adm-main { margin-left: 0; }
     .adm-topbar { padding: 12px 16px; }
     .adm-content { padding: 16px 12px 26px; }
@@ -302,6 +332,11 @@
     .adm-stat { padding: 12px; }
     .adm-stat-value { font-size: 20px; }
     .adm-stat-value.sm { font-size: 15px; }
+    .adm-todo { gap: 10px; }
+    .adm-todo-item { padding: 10px 10px 10px 12px; }
+    .adm-todo-num { font-size: 22px; }
+    .adm-todo-icon { width: 36px; height: 36px; border-radius: 10px; }
+    .adm-todo-icon svg { width: 18px; height: 18px; }
     .adm-topbar-title h1 { font-size: 17px; }
     .adm-content { padding: 14px 10px 24px; }
     .adm-card { padding: 14px 12px; }
@@ -396,8 +431,14 @@
       </a>
     </nav>
     <div class="adm-side-foot">
-      <a class="adm-side-link" href="{{ url_for('views.home') }}">← 返回前台商城</a>
-      <button class="adm-side-link" type="button" id="admLogout">退出后台</button>
+      <a class="adm-side-link" href="{{ url_for('views.home') }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+        <span>返回前台商城</span>
+      </a>
+      <button class="adm-side-link adm-side-link-coral" type="button" id="admLogout">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+        <span>安全退出</span>
+      </button>
     </div>
   </aside>
 
@@ -421,6 +462,8 @@
     <main class="adm-content">
       <!-- ========== 模块 1：数据看板 ========== -->
       <section class="adm-panel" data-panel="dashboard" id="panel-dashboard">
+        <div class="adm-todo-head"><b>待办事项</b><span id="dashTodoSub">点击卡片直达对应列表</span></div>
+        <div class="adm-todo" id="dashTodo" aria-label="待办事项"></div>
         <div class="adm-grid adm-stats" id="dashStats"></div>
         <div class="adm-dash-grid">
           <div class="adm-card">
