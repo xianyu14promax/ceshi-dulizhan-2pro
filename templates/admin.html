@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PurrFeeder · 商家后台</title>
+<style>
+  /* =========================================================
+     PurrFeeder 商家后台（所有类名统一 .adm- 前缀）
+     设计 token 与前台一致：底色 #F7F5F0 / 白卡 #FFFFFF / 深青 #2F6B63 / 墨青 #1F3A4D
+     ========================================================= */
+  body[data-admin-page="1"] {
+    margin: 0;
+    background: #F7F5F0;
+    color: #1F2933;
+    font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body[data-admin-page="1"] *, body[data-admin-page="1"] *::before, body[data-admin-page="1"] *::after { box-sizing: border-box; }
+  body[data-admin-page="1"] [hidden] { display: none !important; }
+  body[data-admin-page="1"] a { color: inherit; text-decoration: none; }
+  body[data-admin-page="1"] .toast { z-index: 1200; }
+
+  /* ---------------- 登录门禁 ---------------- */
+  .adm-gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .adm-gate-card {
+    width: min(430px, 100%); background: #FFFFFF; border: 1px solid #E5E1D8; border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(31, 58, 77, .08); padding: 26px 24px 22px;
+  }
+  .adm-gate-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .adm-gate-brand img { width: 36px; height: 36px; object-fit: contain; }
+  .adm-gate-brand b { display: block; font-size: 19px; color: #1F3A4D; line-height: 1.2; letter-spacing: .2px; }
+  .adm-pill {
+    display: inline-block; background: #2F6B63; color: #fff; font-size: 10.5px; font-weight: 600;
+    padding: 2px 8px; border-radius: 999px; white-space: nowrap; line-height: 1.5; margin-left: 6px; vertical-align: middle;
+  }
+  .adm-gate-sub { font-size: 12.5px; color: #5B6770; line-height: 1.7; margin: 0 0 16px; }
+  .adm-gate-err { background: #FDECEC; border: 1px solid #F1B5AC; color: #B42318; font-size: 12.5px; border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; line-height: 1.6; }
+  .adm-demo-tip {
+    margin-top: 14px; padding: 10px 12px; background: #F7F5F0; border: 1px dashed #E5E1D8; border-radius: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: #3F4B55;
+  }
+  .adm-back-link { display: block; text-align: center; margin-top: 14px; font-size: 13px; color: #2F6B63; }
+  .adm-back-link:hover { text-decoration: underline; }
+
+  /* ---------------- 侧边栏（桌面固定 232px） ---------------- */
+  .adm-sidebar {
+    position: fixed; left: 0; top: 0; bottom: 0; width: 232px; background: #FFFFFF;
+    border-right: 1px solid #EFEAE1; display: flex; flex-direction: column; z-index: 30; overflow-y: auto;
+  }
+  .adm-brandbar { display: flex; align-items: center; gap: 8px; padding: 20px 16px 16px; border-bottom: 1px solid #EFEAE1; flex-shrink: 0; }
+  .adm-logo { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
+  .adm-brandbar b { font-size: 17px; color: #1F3A4D; letter-spacing: .2px; white-space: nowrap; }
+  .adm-nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .adm-nav a {
+    display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 10px;
+    color: #3F4B55; font-size: 14px; font-weight: 500; white-space: nowrap; transition: background .15s, color .15s;
+  }
+  .adm-nav a svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .adm-nav a:hover { background: #F3F6F5; color: #2F6B63; }
+  .adm-nav a.active { background: #2F6B63; color: #fff; font-weight: 600; }
+  .adm-badge {
+    margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px;
+    background: #E07A5F; color: #fff; font-size: 11px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+  }
+  .adm-nav a.active .adm-badge { background: #fff; color: #B4492F; }
+  .adm-side-foot { padding: 12px 14px 16px; border-top: 1px solid #EFEAE1; display: flex; flex-direction: column; gap: 6px; }
+  .adm-side-link {
+    display: flex; align-items: center; min-height: 38px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid #E5E1D8; background: #fff; color: #1F3A4D; font-size: 13px; cursor: pointer;
+    font-family: inherit; width: 100%; text-align: left;
+  }
+  .adm-side-link:hover { border-color: #2F6B63; color: #2F6B63; }
+
+  /* ---------------- 主区域 ---------------- */
+  .adm-main { margin-left: 232px; min-width: 0; }
+  .adm-topbar {
+    position: sticky; top: 0; z-index: 20; background: #FFFFFF; border-bottom: 1px solid #EFEAE1;
+    padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px;
+  }
+  .adm-topbar-title { min-width: 0; }
+  .adm-topbar-title h1 { margin: 0; font-size: 19px; color: #1F3A4D; line-height: 1.3; }
+  .adm-topbar-title p { margin: 2px 0 0; font-size: 12.5px; color: #5B6770; }
+  .adm-topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+  .adm-demo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-left: 10px; border-left: 1px solid #E5E1D8; }
+  .adm-demo-label { font-size: 11.5px; color: #5B6770; white-space: nowrap; }
+  .adm-identity {
+    display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 5px;
+    border: 1px solid #E5E1D8; border-radius: 999px; font-size: 12.5px; color: #1F3A4D; background: #fff;
+  }
+  .adm-avatar { width: 26px; height: 26px; border-radius: 50%; background: #EEF4F2; color: #2F6B63; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+  .adm-content { padding: 24px; max-width: 1440px; }
+  .adm-panel { min-width: 0; }
+
+  /* ---------------- 通用组件 ---------------- */
+  .adm-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 12px;
+    border-radius: 8px; border: 1px solid #E5E1D8; background: #fff; color: #1F3A4D; font-size: 13px; font-weight: 600;
+    cursor: pointer; font-family: inherit; white-space: nowrap; transition: all .15s;
+  }
+  .adm-btn:hover { border-color: #2F6B63; color: #2F6B63; }
+  .adm-btn.primary { background: #2F6B63; border-color: #2F6B63; color: #fff; }
+  .adm-btn.primary:hover { background: #245850; border-color: #245850; color: #fff; }
+  .adm-btn.danger { background: #fff; border-color: #F1B5AC; color: #B42318; }
+  .adm-btn.danger:hover { background: #FDF1EF; border-color: #B42318; color: #B42318; }
+  .adm-btn.sm { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+  .adm-btn.block { width: 100%; min-height: 42px; font-size: 14px; }
+  .adm-btn:disabled { opacity: .5; cursor: not-allowed; }
+  .adm-btn.active { background: #2F6B63; border-color: #2F6B63; color: #fff; }
+
+  .adm-card {
+    background: #FFFFFF; border: 1px solid #E5E1D8; border-radius: 16px;
+    box-shadow: 0 2px 10px rgba(31, 58, 77, .05); padding: 18px 20px; min-width: 0;
+  }
+  .adm-card h2 { margin: 0 0 4px; font-size: 16px; color: #1F3A4D; }
+  .adm-card .adm-sub { margin: 0 0 14px; font-size: 12.5px; color: #5B6770; line-height: 1.6; }
+  .adm-muted-inline { font-size: 12.5px; color: #5B6770; }
+
+  .adm-input, .adm-select, .adm-textarea {
+    height: 36px; border: 1px solid #E5E1D8; border-radius: 8px; background: #fff; padding: 0 10px;
+    font-size: 13px; color: #1F2933; font-family: inherit; outline: none; min-width: 0;
+  }
+  .adm-textarea { height: auto; min-height: 92px; padding: 9px 10px; width: 100%; resize: vertical; line-height: 1.6; }
+  .adm-input:focus, .adm-select:focus, .adm-textarea:focus { border-color: #2F6B63; box-shadow: 0 0 0 3px rgba(47, 107, 99, .12); }
+  .adm-search { flex: 1 1 180px; max-width: 340px; }
+  .adm-select { cursor: pointer; }
+  .adm-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; min-width: 0; }
+  .adm-field label { font-size: 12.5px; font-weight: 600; color: #3F4B55; }
+  .adm-field label em { color: #B42318; font-style: normal; }
+  .adm-field .adm-input, .adm-field .adm-select { width: 100%; }
+  .adm-field .adm-hint { font-size: 11.5px; color: #5B6770; line-height: 1.5; }
+  .adm-form-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; }
+  .adm-radio-group { display: flex; gap: 14px; flex-wrap: wrap; min-height: 36px; align-items: center; }
+  .adm-radio-group label, .adm-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #1F2933; cursor: pointer; }
+  .adm-form-err { background: #FDECEC; border: 1px solid #F1B5AC; color: #B42318; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.6; }
+
+  .adm-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin-bottom: 14px; }
+  .adm-toolbar .adm-spacer { flex: 1 1 0; }
+
+  /* 筛选 Tab */
+  .adm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .adm-tab {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 999px;
+    border: 1px solid #E5E1D8; background: #fff; color: #3F4B55; font-size: 13px; font-weight: 500;
+    cursor: pointer; font-family: inherit; white-space: nowrap;
+  }
+  .adm-tab:hover { border-color: #2F6B63; color: #2F6B63; }
+  .adm-tab.active { background: #2F6B63; border-color: #2F6B63; color: #fff; font-weight: 600; }
+  .adm-tab .adm-count {
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #EFEAE1; color: #1F3A4D;
+    font-size: 11px; display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+  }
+  .adm-tab.active .adm-count { background: rgba(255, 255, 255, .28); color: #fff; }
+
+  /* 表格 */
+  .adm-table-wrap { overflow-x: auto; border: 1px solid #E5E1D8; border-radius: 12px; background: #fff; -webkit-overflow-scrolling: touch; }
+  .adm-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 720px; }
+  .adm-table th { text-align: left; font-size: 12.5px; color: #5B6770; font-weight: 600; background: #FAF9F6; padding: 10px 12px; border-bottom: 1px solid #E5E1D8; white-space: nowrap; }
+  .adm-table td { padding: 10px 12px; border-bottom: 1px solid #F0EDE6; vertical-align: middle; color: #1F2933; }
+  .adm-table tr:last-child td { border-bottom: 0; }
+  .adm-table tbody tr:hover td { background: #FCFCFA; }
+  .adm-table .adm-empty-cell { text-align: center; color: #5B6770; padding: 34px 14px; font-size: 13.5px; line-height: 1.8; }
+  .adm-table td > b:first-child { white-space: nowrap; }
+  .adm-cell-sub { font-size: 11.5px; color: #5B6770; margin-top: 2px; line-height: 1.5; }
+  .adm-cell-clip { max-width: 230px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
+  .adm-row-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .adm-done-text { font-size: 12px; color: #5B6770; font-weight: 600; }
+  .adm-thumb { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #F7F5F0; display: block; flex-shrink: 0; }
+  .adm-thumb.sm { width: 34px; height: 34px; border-radius: 6px; }
+  .adm-prod-name { font-weight: 600; color: #1F2937; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .adm-prod-cat { display: inline-block; margin-top: 3px; font-size: 11px; color: #5B6770; background: #F3F6F5; padding: 1px 6px; border-radius: 6px; }
+  .adm-origin { font-size: 11.5px; color: #5B6770; text-decoration: line-through; margin-top: 2px; }
+  .adm-reason { max-width: 220px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
+  .adm-track-no { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #1F3A4D; word-break: break-all; }
+
+  /* 徽标 / 开关 */
+  .adm-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; line-height: 1.6; }
+  .adm-tag + .adm-tag { margin-left: 4px; }
+  .adm-tag.coral { background: #FDECE7; color: #B4492F; }
+  .adm-tag.teal { background: #E6F1EF; color: #2F6B63; }
+  .adm-tag.green { background: #E6F3EA; color: #2F6B63; }
+  .adm-tag.gray { background: #F1F1EF; color: #5B6770; }
+  .adm-tag.amber { background: #FFF3E0; color: #9A5B18; }
+  .adm-switch {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid transparent; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap;
+  }
+  .adm-switch.on { background: #E6F3EA; color: #2F6B63; border-color: #BFDCCB; }
+  .adm-switch.off { background: #F1F1EF; color: #5B6770; border-color: #E5E1D8; }
+  .adm-switch:hover { border-color: #2F6B63; }
+  .adm-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  /* 分页 */
+  .adm-pager { display: flex; justify-content: center; align-items: center; gap: 6px; padding: 14px 0 2px; flex-wrap: wrap; }
+  .adm-pager-info { font-size: 12px; color: #5B6770; margin-left: 4px; }
+
+  /* 看板 */
+  .adm-grid { display: grid; gap: 14px; }
+  .adm-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .adm-stat {
+    background: #fff; border: 1px solid #E5E1D8; border-radius: 16px; box-shadow: 0 2px 10px rgba(31, 58, 77, .05);
+    padding: 14px 16px; position: relative; min-width: 0;
+  }
+  .adm-stat-label { font-size: 12.5px; color: #5B6770; }
+  .adm-stat-value { font-size: 24px; font-weight: 700; color: #1F3A4D; line-height: 1.25; margin-top: 4px; word-break: break-word; }
+  .adm-stat-value.sm { font-size: 18px; line-height: 1.5; }
+  .adm-stat-target { font-size: 11.5px; color: #5B6770; margin-top: 4px; line-height: 1.5; }
+  .adm-stat.alert .adm-stat-value { color: #B4492F; }
+  .adm-stat-dot { position: absolute; top: 12px; right: 12px; width: 8px; height: 8px; border-radius: 50%; background: #E07A5F; }
+  .adm-dash-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; }
+  .adm-funnel-row { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+  .adm-funnel-name { width: 104px; flex-shrink: 0; font-size: 13px; color: #1F3A4D; font-weight: 600; }
+  .adm-funnel-track { flex: 1; min-width: 0; background: #F3F6F5; border-radius: 10px; overflow: hidden; height: 34px; display: flex; align-items: center; position: relative; }
+  .adm-funnel-bar { height: 100%; border-radius: 10px; min-width: 120px; flex-shrink: 0; }
+  .adm-funnel-text { position: absolute; left: 12px; right: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; color: #1F3A4D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .adm-trend { display: flex; align-items: stretch; gap: 8px; height: 206px; padding: 4px 2px 0; margin-top: 4px; }
+  .adm-trend-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; height: 100%; }
+  .adm-trend-val { font-size: 10.5px; color: #5B6770; margin-bottom: 4px; white-space: nowrap; }
+  .adm-trend-plot { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; min-height: 60px; }
+  .adm-trend-bar { width: 100%; max-width: 38px; border-radius: 6px 6px 0 0; background: #2F6B63; min-height: 3px; }
+  .adm-trend-bar.zero { background: #E5E1D8; min-height: 2px; height: 2px !important; }
+  .adm-trend-label { font-size: 11px; color: #5B6770; margin-top: 6px; white-space: nowrap; }
+  .adm-guide p { margin: 0 0 8px; font-size: 13px; line-height: 1.8; color: #1F2933; }
+  .adm-guide-list { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.9; color: #3F4B55; }
+
+  /* 弹窗（z-index 1000） */
+  .adm-overlay {
+    position: fixed; inset: 0; background: rgba(31, 41, 51, .42); display: flex; align-items: center; justify-content: center;
+    padding: 16px; z-index: 1000; opacity: 0; pointer-events: none; transition: opacity .2s;
+  }
+  .adm-overlay.show { opacity: 1; pointer-events: auto; }
+  .adm-modal {
+    width: min(580px, 100%); max-height: 90vh; background: #fff; border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(31, 58, 77, .28); display: flex; flex-direction: column; overflow: hidden;
+  }
+  .adm-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; border-bottom: 1px solid #EFEAE1; flex-shrink: 0; }
+  .adm-modal-head h2 { margin: 0; font-size: 16px; color: #1F3A4D; line-height: 1.4; word-break: break-all; }
+  .adm-modal-x { width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #5B6770; font-size: 20px; cursor: pointer; line-height: 1; flex-shrink: 0; }
+  .adm-modal-x:hover { background: #F3F6F5; color: #1F3A4D; }
+  .adm-modal-body { padding: 16px 20px; overflow-y: auto; font-size: 13.5px; }
+  .adm-modal-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; padding: 12px 20px 16px; border-top: 1px solid #EFEAE1; flex-shrink: 0; }
+  .adm-modal-text { margin: 0; font-size: 14px; line-height: 1.85; color: #1F2933; }
+  .adm-modal-h3 { margin: 14px 0 8px; font-size: 13.5px; color: #1F3A4D; }
+  .adm-info-box { background: #F7F5F0; border: 1px solid #E5E1D8; border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.8; margin-bottom: 12px; color: #1F2933; word-break: break-word; }
+  .adm-info-box > div + div { margin-top: 6px; }
+  .adm-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; margin-bottom: 4px; }
+  .adm-detail-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .adm-detail-grid span { font-size: 11.5px; color: #5B6770; }
+  .adm-detail-grid b { font-size: 13px; color: #1F3A4D; font-weight: 600; word-break: break-word; }
+  .adm-fee-lines { margin-top: 10px; border: 1px solid #E5E1D8; border-radius: 10px; padding: 10px 12px; font-size: 13px; display: grid; gap: 6px; }
+  .adm-fee-lines > div { display: flex; justify-content: space-between; gap: 10px; color: #3F4B55; }
+  .adm-fee-lines > div.total { border-top: 1px dashed #E5E1D8; padding-top: 6px; font-weight: 700; color: #1F3A4D; }
+  .adm-timeline { display: grid; gap: 8px; margin-bottom: 4px; }
+  .adm-tl-item { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #5B6770; flex-wrap: wrap; }
+  .adm-tl-item b { color: #1F3A4D; }
+  .adm-tl-dot { width: 8px; height: 8px; border-radius: 50%; background: #2F6B63; flex-shrink: 0; }
+
+  /* ---------------- 响应式：≤980px 侧栏收起为横向可滚动标签栏 ---------------- */
+  @media (max-width: 1180px) {
+    .adm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 1024px) {
+    .adm-dash-grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 980px) {
+    .adm-sidebar { position: static; width: 100%; height: auto; border-right: 0; border-bottom: 1px solid #EFEAE1; overflow: visible; }
+    .adm-brandbar { padding: 14px 16px 8px; border-bottom: 0; }
+    .adm-nav { flex-direction: row; overflow-x: auto; padding: 4px 12px 10px; gap: 6px; flex: none; -webkit-overflow-scrolling: touch; }
+    .adm-nav a { min-height: 38px; padding: 0 11px; font-size: 13px; flex-shrink: 0; border: 1px solid #E5E1D8; }
+    .adm-nav a.active { border-color: #2F6B63; }
+    .adm-side-foot { flex-direction: row; flex-wrap: wrap; padding: 8px 12px 12px; border-top: 0; gap: 8px; }
+    .adm-side-link { width: auto; min-height: 34px; font-size: 12.5px; padding: 0 10px; }
+    .adm-main { margin-left: 0; }
+    .adm-topbar { padding: 12px 16px; }
+    .adm-content { padding: 16px 12px 26px; }
+    .adm-demo-tools { padding-left: 0; border-left: 0; }
+  }
+  @media (max-width: 560px) {
+    .adm-stats { gap: 10px; }
+    .adm-stat { padding: 12px; }
+    .adm-stat-value { font-size: 20px; }
+    .adm-stat-value.sm { font-size: 15px; }
+    .adm-topbar-title h1 { font-size: 17px; }
+    .adm-content { padding: 14px 10px 24px; }
+    .adm-card { padding: 14px 12px; }
+    .adm-funnel-row { flex-wrap: wrap; gap: 4px 10px; }
+    .adm-funnel-name { width: 100%; }
+    .adm-funnel-track { width: 100%; flex: none; }
+    .adm-funnel-text { font-size: 11px; }
+    .adm-trend { gap: 4px; height: 180px; }
+    .adm-trend-val { font-size: 9.5px; }
+    .adm-trend-label { font-size: 10px; }
+    .adm-form-row { grid-template-columns: minmax(0, 1fr); }
+    .adm-detail-grid { grid-template-columns: minmax(0, 1fr); }
+    .adm-search { max-width: none; }
+  }
+</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pf-fixes.css') }}">
+</head>
+<body data-admin-page="1">
+
+<!-- ===================== 登录门禁 ===================== -->
+<div class="adm-gate" id="admGate" hidden>
+  <div class="adm-gate-card">
+    <div class="adm-gate-brand">
+      <img src="{{ url_for('static', filename='images/logo.png') }}" alt="PurrFeeder" onerror="this.style.display='none'">
+      <div>
+        <b>PurrFeeder 商家后台</b>
+        <span class="adm-pill">商家后台</span>
+      </div>
+    </div>
+    <p class="adm-gate-sub">订单履约 · 商品库存 · 售后审核 · 经营看板（数据实时写入 PostgreSQL 数据库，与前台商城同一套数据）</p>
+    <form id="admLoginForm" novalidate>
+      <div class="adm-field">
+        <label for="admAccount">账号</label>
+        <input class="adm-input" id="admAccount" type="text" placeholder="管理员账号" autocomplete="username">
+      </div>
+      <div class="adm-field">
+        <label for="admPwd">密码</label>
+        <input class="adm-input" id="admPwd" type="password" placeholder="密码" autocomplete="current-password">
+      </div>
+      <div class="adm-gate-err" id="admLoginErr" role="alert" hidden></div>
+      <button class="adm-btn primary block" type="submit" id="admLoginBtn">登录后台</button>
+    </form>
+    <div class="adm-demo-tip">
+      <span>演示管理员：<b>admin</b>　密码：<b>123456</b></span>
+      <button type="button" class="adm-btn ghost" id="admQuickLogin">一键填入并登录</button>
+    </div>
+    <a class="adm-back-link" href="{{ url_for('views.home') }}">← 返回前台商城首页</a>
+  </div>
+</div>
+
+<!-- ===================== 后台主体 ===================== -->
+<div class="adm-shell" id="admShell" hidden>
+  <aside class="adm-sidebar">
+    <div class="adm-brandbar">
+      <img class="adm-logo" src="{{ url_for('static', filename='images/logo.png') }}" alt="PurrFeeder" onerror="this.style.display='none'">
+      <b>PurrFeeder</b><span class="adm-pill">商家后台</span>
+    </div>
+    <nav class="adm-nav" id="admNav" aria-label="后台导航">
+      <a href="#dashboard" data-module="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>数据看板</span>
+      </a>
+      <a href="#products" data-module="products">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/></svg>
+        <span>商品管理</span>
+      </a>
+      <a href="#orders" data-module="orders">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+        <span>订单管理</span>
+        <span class="adm-badge" id="navBadgeOrders" hidden></span>
+      </a>
+      <a href="#returns" data-module="returns">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13a4 4 0 0 1 0 8H8"/><path d="m8 5-4 4 4 4"/></svg>
+        <span>售后审核</span>
+        <span class="adm-badge" id="navBadgeReturns" hidden></span>
+      </a>
+      <a href="#coupons" data-module="coupons">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z"/><path d="M9 6v12" stroke-dasharray="2 3"/></svg>
+        <span>优惠码</span>
+      </a>
+      <a href="#users" data-module="users">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.6.3 4.6 2 4.6 4.8"/></svg>
+        <span>用户与订阅</span>
+      </a>
+    </nav>
+    <div class="adm-side-foot">
+      <a class="adm-side-link" href="{{ url_for('views.home') }}">← 返回前台商城</a>
+      <button class="adm-side-link" type="button" id="admLogout">退出后台</button>
+    </div>
+  </aside>
+
+  <div class="adm-main">
+    <header class="adm-topbar">
+      <div class="adm-topbar-title">
+        <h1 id="admPageTitle">数据看板</h1>
+        <p id="admPageSub">实时经营指标 · 转化漏斗 · 近 7 日订单趋势</p>
+      </div>
+      <div class="adm-topbar-actions">
+        <button class="adm-btn" type="button" id="admRefresh">刷新数据</button>
+        <span class="adm-identity"><span class="adm-avatar">管</span>管理员</span>
+        <div class="adm-demo-tools">
+          <span class="adm-demo-label">演示数据工具（写入数据库）</span>
+          <button class="adm-btn" type="button" id="admSeedBtn">生成演示数据</button>
+          <button class="adm-btn danger" type="button" id="admResetBtn">重置业务数据</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="adm-content">
+      <!-- ========== 模块 1：数据看板 ========== -->
+      <section class="adm-panel" data-panel="dashboard" id="panel-dashboard">
+        <div class="adm-grid adm-stats" id="dashStats"></div>
+        <div class="adm-dash-grid">
+          <div class="adm-card">
+            <h2>转化漏斗</h2>
+            <p class="adm-sub">按独立访客口径：访问 → 加购 → 发起结算 → 提交订单</p>
+            <div id="dashFunnel"></div>
+          </div>
+          <div class="adm-card">
+            <h2>近 7 日订单金额趋势</h2>
+            <p class="adm-sub">含今天，统计每日订单实付金额（悬停查看当日单数与合计）</p>
+            <div class="adm-trend" id="dashTrend"></div>
+          </div>
+        </div>
+        <div class="adm-dash-grid">
+          <div class="adm-card">
+            <h2>最新订单</h2>
+            <p class="adm-sub">前 5 条订单：待发货可直接「去发货」，已发货可「查看」定位</p>
+            <div class="adm-table-wrap" style="border:0; border-radius:8px">
+              <table class="adm-table" id="dashOrders" style="min-width:660px"></table>
+            </div>
+          </div>
+          <div class="adm-card">
+            <h2>演示引导</h2>
+            <p class="adm-sub">答辩现场 3 分钟怎么演示</p>
+            <div class="adm-guide">
+              <p><b>演示提示：</b>可点击右上角「生成演示数据」快速填充漏斗与订单图表；也可打开左侧「前台商城」另开一个窗口真实下单，本页会自动刷新。</p>
+              <ol class="adm-guide-list">
+                <li>右上角点「生成演示数据」并确认：看板立即出现约 1000 访客、24 笔订单与 2 条待审核售后。</li>
+                <li>另开一个浏览器窗口打开前台商城：加购「$89 主机 + $29 双碗」→ 输入 PURR10 → 应付 $106.20 → 提交订单。</li>
+                <li>回到本后台「订单管理」：新订单不刷新页面即出现在「待发货」列表顶部，点「发货」填单号提交。</li>
+                <li>切回前台「账户」页：订单卡片自动从「已下单」变为「已发货」并显示物流单号。</li>
+                <li>在「售后审核」通过 / 驳回申请：前台账户页同步显示审核状态与审核备注。</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 2：商品管理 ========== -->
+      <section class="adm-panel" data-panel="products" id="panel-products" hidden>
+        <div class="adm-toolbar">
+          <select class="adm-select" id="prodCat" aria-label="分类筛选">
+            <option value="all">全部分类</option>
+            <option value="main">主机</option>
+            <option value="parts">配件</option>
+            <option value="consumables">耗材</option>
+          </select>
+          <select class="adm-select" id="prodStatus" aria-label="状态筛选">
+            <option value="all">全部状态</option>
+            <option value="on">仅上架</option>
+            <option value="off">仅下架</option>
+            <option value="low">库存不足（&lt; 30）</option>
+            <option value="soldout">已售罄（= 0）</option>
+          </select>
+          <input class="adm-input adm-search" id="prodKeyword" type="search" placeholder="搜索商品名称或编号" aria-label="搜索商品">
+          <span class="adm-spacer"></span>
+          <button class="adm-btn" type="button" id="prodRestockBtn">全部补货至默认库存</button>
+        </div>
+        <div class="adm-card" style="padding:14px 16px">
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="prodTable" style="min-width:980px"></table>
+          </div>
+          <div class="adm-pager" id="prodPager"></div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 3：订单管理 ========== -->
+      <section class="adm-panel" data-panel="orders" id="panel-orders" hidden>
+        <div class="adm-tabs" id="orderTabs"></div>
+        <div class="adm-toolbar">
+          <input class="adm-input adm-search" id="orderKeyword" type="search" placeholder="搜索订单号 / 买家邮箱 / 收货人姓名" aria-label="搜索订单">
+          <span class="adm-spacer"></span>
+          <button class="adm-btn" type="button" id="orderExportBtn">导出 CSV</button>
+          <button class="adm-btn" type="button" id="orderRefreshBtn">刷新</button>
+        </div>
+        <div class="adm-card" style="padding:14px 16px">
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="orderTable" style="min-width:1120px"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 4：售后审核 ========== -->
+      <section class="adm-panel" data-panel="returns" id="panel-returns" hidden>
+        <div class="adm-tabs" id="returnTabs"></div>
+        <div class="adm-card" style="padding:14px 16px">
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="returnTable" style="min-width:1080px"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 5：优惠码 ========== -->
+      <section class="adm-panel" data-panel="coupons" id="panel-coupons" hidden>
+        <div class="adm-toolbar">
+          <span class="adm-muted-inline">优惠码在前台结算页输入后实时校验并核销；新建 / 编辑 / 启停 / 删除后立即生效。</span>
+          <span class="adm-spacer"></span>
+          <button class="adm-btn primary" type="button" id="couponNewBtn">新建优惠码</button>
+        </div>
+        <div class="adm-card" style="padding:14px 16px">
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="couponTable" style="min-width:920px"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 6：用户与订阅 ========== -->
+      <section class="adm-panel" data-panel="users" id="panel-users" hidden>
+        <div class="adm-card" style="margin-bottom:14px">
+          <h2>注册买家账号</h2>
+          <p class="adm-sub">来自 users 表；累计订单按 orders 的 user_id / 收货邮箱匹配（删除账号不删除历史订单）</p>
+          <div class="adm-table-wrap">
+            <table class="adm-table" id="userTable" style="min-width:780px"></table>
+          </div>
+        </div>
+        <div class="adm-card">
+          <h2>邮件订阅名单</h2>
+          <p class="adm-sub">来自 subscriptions 表；前台首页订阅与后台手动添加同步，移除仅标记退订</p>
+          <div class="adm-toolbar" style="margin-bottom:10px">
+            <input class="adm-input" id="subEmailInput" type="email" placeholder="输入邮箱手动添加订阅" aria-label="手动添加订阅邮箱">
+            <button class="adm-btn primary" type="button" id="subAddBtn">添加订阅邮箱</button>
+            <button class="adm-btn" type="button" id="subCopyBtn">复制有效邮箱列表</button>
+          </div>
+          <div class="adm-table-wrap">
+            <table class="adm-table" id="subTable" style="min-width:560px"></table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ===================== 自定义模态框 ===================== -->
+<div class="adm-overlay" id="admOverlay" aria-hidden="true">
+  <div class="adm-modal" role="dialog" aria-modal="true" aria-labelledby="admModalTitle">
+    <div class="adm-modal-head">
+      <h2 id="admModalTitle">标题</h2>
+      <button type="button" class="adm-modal-x" id="admModalClose" aria-label="关闭弹窗">×</button>
+    </div>
+    <div class="adm-modal-body" id="admModalBody"></div>
+    <div class="adm-modal-foot" id="admModalFoot"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script src="{{ url_for('static', filename='js/pf-admin.js') }}"></script>
+</body>
+</html>
