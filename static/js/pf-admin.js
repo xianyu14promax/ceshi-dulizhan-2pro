@@ -297,9 +297,9 @@
     const cards = [
       { label: '独立访客数（UV）', value: String(s.visitors), target: 'events 表按访客 vid 去重统计' },
       { label: '加购率', value: Number(s.addCartRate).toFixed(1) + '%', target: '目标 ≥8%（加购访客 ÷ 独立访客）' },
-      { label: '支付转化率', value: Number(s.conversionRate).toFixed(2) + '%', target: '目标 ≥1.5%（下单次数 ÷ 独立访客）' },
-      { label: '弃购率', value: s.hasCheckout ? Number(s.cartAbandonRate).toFixed(1) + '%' : '—', target: '目标 ≤65%（1 − 下单 ÷ 发起结算）' },
-      { label: '累计订单 / 成交金额', value: s.orderCount + ' 笔 / ' + money(s.revenue), small: true, target: '有效订单实付总额（排除已退款）' },
+      { label: '支付转化率', value: Number(s.conversionRate).toFixed(2) + '%', target: '已支付访客数 ÷ 独立访客数' },
+      { label: '弃购率', value: s.hasCheckout ? Number(s.cartAbandonRate).toFixed(1) + '%' : '—', target: '未支付放弃的结算访客占比（1 − 支付访客 ÷ 发起结算访客）' },
+      { label: '累计订单 / 成交金额', value: s.orderCount + ' 笔 / ' + money(s.revenue), small: true, target: '已支付且未退款的订单笔数与实付总额' },
       { label: '待发货订单', value: String(s.pendingOrders), target: '等待商家发货的订单数', alert: s.pendingOrders > 0 },
       { label: '待审核售后', value: String(s.pendingReturns), target: '等待审核的退换 / 保修申请', alert: s.pendingReturns > 0 },
       { label: '邮件订阅人数', value: String(s.subscriberCount), target: 'subscriptions 中有效（active）去重邮箱' }
@@ -319,7 +319,7 @@
       const prev = i === 0 ? f.users : (funnel[i - 1] ? funnel[i - 1].users : 0);
       const widthPct = first > 0 ? Math.max(6, Math.round((f.users / first) * 100)) : 6;
       const conv = i === 0 ? '100%' : (prev > 0 ? ((f.users / prev) * 100).toFixed(1) + '%' : '0%');
-      const extra = f.key === 'purchase' ? `（下单人数 ${f.users} / 订单 ${s.purchaseOrders} 笔）` : '';
+      const extra = f.key === 'purchase' ? `（有效支付订单 ${s.purchaseOrders} 笔）` : '';
       const text = `${f.name}：${f.users} 人（占上层 ${conv}）${extra}`;
       const onBar = widthPct >= 55;
       return `<div class="adm-funnel-row">

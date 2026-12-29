@@ -157,9 +157,25 @@ def _vid_of(payload: dict, row_id: int) -> str:
     return str(vid) if vid else f"anon:{row_id}"
 
 
+def _is_effective_paid(order: dict) -> bool:
+    """有效支付订单：已支付（pay_status='paid'）且未取消、未退款。"""
+    pay_status = order.get("pay_status") or "paid"
+    status = order.get("status") or ""
+    return pay_status == "paid" and status not in ("已取消", "已退款")
+
+
 def compute_stats(conn) -> dict:
+    orders = conn.execute(
+        "SELECT order_no, total, status, status_index, created_at, pay_status, visitor_id FROM orders"
+    ).fetchall()
+    effective_paid = [o for o in orders if _is_effective_paid(o)]
+    effective_nos = {str(o["order_no"]) for o in effective_paid}
+    order_count = len(effective_paid)
+    revenue = money(sum(float(o["total"] or 0) for o in effective_paid))
+
     events = conn.execute("SELECT id, event, payload FROM events").fetchall()
-    all_vids, visit_vids, cart_vids, checkout_vids, purchase_vids = set(), set(), set(), set(), set()
+    all_vids, visit_vids, cart_vids, checkout_vids = set(), set(), set(), set()
+    purchase_event_vids = set()
     for row in events:
         payload = _parse_event_payload(row["payload"])
         vid = _vid_of(payload, row["id"])
@@ -172,22 +188,23 @@ def compute_stats(conn) -> dict:
         elif ev == "begin_checkout":
             checkout_vids.add(vid)
         elif ev == "purchase":
-            purchase_vids.add(vid)
+            # 只认有效支付订单对应的 purchase 事件，未付款/已取消/已退款订单即使有旧事件也不计入
+            order_no = str(payload.get("order_no") or "").strip()
+            if order_no and order_no in effective_nos:
+                purchase_event_vids.add(vid)
 
-    orders = conn.execute(
-        "SELECT total, status, status_index, created_at, pay_status FROM orders"
-    ).fetchall()
-    order_count = len(orders)
-    revenue = money(sum(
-        float(o["total"] or 0) for o in orders
-        if (o["status"] or "") != "已退款" and (o.get("pay_status") or "paid") == "paid"
-    ))
-    # 待发货（已下单）统计只算已支付订单；待付款/已取消不进入待发货
+    # 完成有效支付的独立访客：优先取有效支付订单关联的 purchase 事件与订单 visitor_id；
+    # 并并入访客集合，数学上保证分子永远是分母的子集，支付转化率不会超过 100%。
+    paid_vids = set(purchase_event_vids)
+    for o in effective_paid:
+        vid = str(o.get("visitor_id") or "").strip() or f"order:{o['order_no']}"
+        paid_vids.add(vid)
+    all_vids |= paid_vids
+
+    # 待发货（已下单）统计只算有效支付订单；待付款/已取消/已退款不进入待发货
     pending_orders = sum(
-        1 for o in orders
-        if (o["status"] or "") != "已退款"
-        and (o.get("pay_status") or "paid") == "paid"
-        and int(o["status_index"] or 0) == 0
+        1 for o in effective_paid
+        if int(o["status_index"] or 0) == 0
     )
     pending_returns = conn.execute(
         "SELECT COUNT(*) AS n FROM returns WHERE status = '待审核'"
@@ -197,10 +214,13 @@ def compute_stats(conn) -> dict:
     ).fetchone()["n"]
 
     visitors = len(all_vids)
+    paid_visitors = len(paid_vids)
     add_cart_rate = (len(cart_vids) / visitors * 100.0) if visitors else 0.0
-    conversion_rate = (order_count / visitors * 100.0) if visitors else 0.0
-    cart_abandon_rate = (1 - order_count / len(checkout_vids)) * 100.0 if checkout_vids else 0.0
+    conversion_rate = (paid_visitors / visitors * 100.0) if visitors else 0.0
+    conversion_rate = max(0.0, min(100.0, conversion_rate))
+    cart_abandon_rate = (1 - paid_visitors / len(checkout_vids)) * 100.0 if checkout_vids else 0.0
     cart_abandon_rate = max(0.0, min(100.0, cart_abandon_rate))
+    add_cart_rate = max(0.0, min(100.0, add_cart_rate))
 
     today = date.today()
     trend = []
@@ -211,9 +231,7 @@ def compute_stats(conn) -> dict:
         item = {"date": key, "label": f"{d.month}/{d.day}", "orders": 0, "total": 0.0}
         trend.append(item)
         trend_index[key] = item
-    for o in orders:
-        if (o["status"] or "") == "已退款" or (o.get("pay_status") or "paid") != "paid":
-            continue
+    for o in effective_paid:
         day = (o["created_at"] or "")[:10]
         if day in trend_index:
             trend_index[day]["orders"] += 1
@@ -225,14 +243,14 @@ def compute_stats(conn) -> dict:
         {"key": "visit", "name": "访问", "users": len(visit_vids)},
         {"key": "cart", "name": "加购", "users": len(cart_vids)},
         {"key": "checkout", "name": "发起结算", "users": len(checkout_vids)},
-        {"key": "purchase", "name": "提交订单", "users": len(purchase_vids)},
+        {"key": "purchase", "name": "支付成功", "users": paid_visitors},
     ]
     return {
         "visitors": visitors,
         "visitUsers": len(visit_vids),
         "cartUsers": len(cart_vids),
         "checkoutUsers": len(checkout_vids),
-        "purchaseUsers": len(purchase_vids),
+        "purchaseUsers": paid_visitors,
         "addCartRate": round(add_cart_rate, 2),
         "conversionRate": round(conversion_rate, 2),
         "cartAbandonRate": round(cart_abandon_rate, 2),
@@ -1906,6 +1924,7 @@ def seed_demo_data(conn) -> dict:
     now = _now()
     seq_box: dict = {}
     inserted_orders = 0
+    inserted_order_nos = []
     signed_order_rows = []
     for i, ((idx, days_ago, hour), (items_spec, coupon)) in enumerate(zip(plan, combos)):
         day = (today - timedelta(days=days_ago))
@@ -1938,23 +1957,25 @@ def seed_demo_data(conn) -> dict:
         if idx >= 3:
             logs.append({"status": "已签收", "time": (base_dt + timedelta(days=2)).strftime("%Y-%m-%d %H:%M:%S")})
         status_name = STEP_NAMES[idx]
+        demo_vid = f"v{i + 1:04d}"
         cur = conn.execute(
             """INSERT INTO orders
-               (order_no, user_id, session_key, email, name, phone, country, state, city, zip, address,
+               (order_no, user_id, session_key, visitor_id, email, name, phone, country, state, city, zip, address,
                 payment_method, payment_name, subtotal, discount, shipping, total, coupon_code,
                 status, status_index, tracking_no, shipping_carrier, status_logs_json, created_at,
                 pay_status, pay_channel, paid_at)
-               VALUES (?, NULL, '', ?, ?, ?, '美国', 'California', 'San Jose', '95112', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?,
+               VALUES (?, NULL, '', ?, ?, ?, ?, '美国', 'California', 'San Jose', '95112', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?,
                        'paid', ?, ?)
                RETURNING id""",
             (
-                order_no, email, name, f"+1 555 010 {(1000 + i * 7) % 10000:04d}",
+                order_no, demo_vid, email, name, f"+1 555 010 {(1000 + i * 7) % 10000:04d}",
                 f"{100 + i} Demo Street", pay_m, pay_n, subtotal, discount, total,
                 coupon, status_name, idx, tracking, carrier,
                 json.dumps(logs, ensure_ascii=False), ts, pay_m, ts,
             ),
         )
         order_id = cur.fetchone()["id"]
+        inserted_order_nos.append(order_no)
         for pid, qty in items_spec:
             conn.execute(
                 """INSERT INTO order_items(order_id, product_id, name, variant, price, qty, img)
@@ -1996,7 +2017,7 @@ def seed_demo_data(conn) -> dict:
         )
         inserted_returns += 1
 
-    # 1169 条埋点事件：1000 访客访问 + 95 加购 + 50 发起结算 + 24 下单
+    # 1169 条埋点事件：1000 访客访问 + 95 加购 + 50 发起结算 + 24 支付成功
     events = []
     for i in range(1, 1001):
         events.append(("page_view", json.dumps({"vid": f"v{i:04d}", "path": "/"}, ensure_ascii=False)))
@@ -2005,7 +2026,10 @@ def seed_demo_data(conn) -> dict:
     for i in range(1, 51):
         events.append(("begin_checkout", json.dumps({"vid": f"v{i:04d}", "items": 2}, ensure_ascii=False)))
     for i in range(1, 25):
-        events.append(("purchase", json.dumps({"vid": f"v{i:04d}", "value": 106.2}, ensure_ascii=False)))
+        demo_order_no = inserted_order_nos[i - 1] if i - 1 < len(inserted_order_nos) else ""
+        events.append(("purchase", json.dumps({
+            "vid": f"v{i:04d}", "order_no": demo_order_no, "value": 106.2, "payment_type": "demo",
+        }, ensure_ascii=False)))
     conn.executemany(
         "INSERT INTO events(event, payload, created_at) VALUES (?, ?, ?)",
         [(ev, pl, now) for ev, pl in events],

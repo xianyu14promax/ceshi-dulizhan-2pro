@@ -274,6 +274,7 @@
     subscribe: subscribe,
     unsubscribe: unsubscribe,
     track: track,
+    visitorId: visitorId,
     openCookieConsent: openCookieConsent,
     getState: function () { return state; },
     setCart: setCart,

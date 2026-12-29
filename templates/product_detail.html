@@ -101,7 +101,7 @@
           {% for a in addons %}
           <button class="addon" type="button" data-product-id="{{ a.id }}" data-name="{{ a.name }}" data-price="{{ a.price }}" data-img="{{ a.img_url }}" data-variant="加价购"{% if (a.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>
             <img src="{{ a.img_url }}" alt="{{ a.name }}">
-            <span>{{ a.name }} · ${{ '%.0f'|format(a.price) }}{% if (a.stock|int) <= 0 %}（已售罄）{% endif %}</span>
+            <span>{{ a.name }} · ${{ '%.2f'|format(a.price) }}{% if (a.stock|int) <= 0 %}（已售罄）{% endif %}</span>
           </button>
           {% endfor %}
         </div>
@@ -116,10 +116,10 @@
            data-default-size="{{ default_variant.size if default_variant else '' }}">
         <h1>{{ product.display_name }}</h1>
         <div class="price-row">
-          <span class="price-now" id="priceNow">${{ '%.0f'|format(product.price) }}</span>
-          {% if product.origin_price %}<span class="price-origin">${{ '%.0f'|format(product.origin_price) }}</span>{% endif %}
+          <span class="price-now" id="priceNow">${{ '%.2f'|format(product.price) }}</span>
+          {% if product.origin_price %}<span class="price-origin">${{ '%.2f'|format(product.origin_price) }}</span>{% endif %}
           {% if off_shelf %}<span class="pill" style="background:#6B7280;color:#fff">已下架</span>
-          {% elif product.id == 1 %}<span class="pill">早鸟价 · {{ '立省 $' ~ (product.origin_price - product.price)|int if product.origin_price else '热销' }}</span>{% endif %}
+          {% elif product.id == 1 %}<span class="pill">早鸟价 · {{ '立省 $' ~ ('%.2f'|format(product.origin_price - product.price)) if product.origin_price else '热销' }}</span>{% endif %}
           <span class="stock" id="stockText">{% if off_shelf %}已下架，暂不可购买{% elif out_stock %}已售罄，补货中{% elif product.stock > 20 %}库存充足{% else %}仅剩 {{ product.stock }} 件{% endif %}</span>
         </div>
 

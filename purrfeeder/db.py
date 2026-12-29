@@ -109,6 +109,8 @@ MIGRATIONS = [
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_channel TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS prepay_id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TEXT NOT NULL DEFAULT ''",
+    # 第三步：订单记录所属访客标识，供支付转化率按独立访客口径统计
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS visitor_id TEXT NOT NULL DEFAULT ''",
 ]
 
 DEFAULT_BANNER = {

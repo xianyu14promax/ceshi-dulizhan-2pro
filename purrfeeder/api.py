@@ -441,6 +441,10 @@ def track_event():
     if not event:
         return jsonify({"ok": False}), 400
     params = data.get("params") or {k: v for k, v in data.items() if k != "event"}
+    if isinstance(params, dict):
+        vid = params.get("vid") or params.get("visitor_id") or params.get("visitorId")
+        if vid:
+            session["visitor_id"] = str(vid)[:80]
     try:
         payload = json.dumps(params, ensure_ascii=False)[:4000]
     except Exception:

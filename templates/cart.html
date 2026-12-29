@@ -42,7 +42,7 @@
           {% for p in upsell_products %}
           <div class="upsell-card">
             <img src="{{ p.img_url }}" alt="{{ p.name }}" loading="lazy">
-            <div><b>{{ p.name }}</b><span class="upsell-price">${{ '%.0f'|format(p.price) }}</span><small>{{ p.tag or '日常搭配' }}</small></div>
+            <div><b>{{ p.name }}</b><span class="upsell-price">${{ '%.2f'|format(p.price) }}</span><small>{{ p.tag or '日常搭配' }}</small></div>
             <button class="upsell-add" type="button" data-product-id="{{ p.id }}" data-name="{{ p.name }}" data-variant="加价购"{% if (p.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>{{ '已售罄' if (p.stock|int) <= 0 else '加购' }}</button>
           </div>
           {% endfor %}

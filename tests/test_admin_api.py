@@ -337,9 +337,9 @@ class AdminApiTestCase(unittest.TestCase):
         self.assertEqual(r.status_code, 400)
         r = self.admin.post(f"/api/admin/orders/{order_no}/status", json={"statusIndex": 3})
         self.assertEqual(r.status_code, 400)
-        # 统计排除已退款
+        # 统计只算有效支付订单：已退款后订单数与成交金额都归零
         stats = self.admin.get("/api/admin/overview").get_json()["stats"]
-        self.assertEqual(stats["orderCount"], 1)
+        self.assertEqual(stats["orderCount"], 0)
         self.assertEqual(stats["revenue"], 0.0)
         # 售后 tab 计数
         lst = self.admin.get("/api/admin/orders?status=aftersale").get_json()

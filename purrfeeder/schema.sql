@@ -133,6 +133,7 @@ CREATE TABLE IF NOT EXISTS orders (
     order_no TEXT NOT NULL UNIQUE,
     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
     session_key TEXT NOT NULL DEFAULT '',
+    visitor_id TEXT NOT NULL DEFAULT '',
     email TEXT NOT NULL,
     name TEXT NOT NULL,
     phone TEXT NOT NULL,

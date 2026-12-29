@@ -92,7 +92,7 @@
 
 | 面板 | 能做什么 | 主要落库接口 |
 | --- | --- | --- |
-| 数据看板 | 经营指标、近 7 日订单趋势、状态分布、转化漏斗、最新订单；待发货统计只算已付款且未退款订单 | `GET /api/admin/overview` |
+| 数据看板 | 经营指标、近 7 日订单趋势、状态分布、转化漏斗、最新订单；累计订单/成交金额只算已支付且未取消未退款的订单，支付转化率=已支付访客数÷独立访客数（上限 100%），弃购率=1−支付访客÷发起结算访客，漏斗最后一格为「支付成功」 | `GET /api/admin/overview` |
 | 商品管理 | 分类/状态筛选、搜索、分页；编辑名称/售价/划线价/库存/描述/标签/角标/上下架/品类/多图（最多 12 张，首图为主图）/热门推荐；快速补货 +50；全部补货；**品类管理**弹窗（新增/改名/排序/删除，非空品类拒绝删除） | `GET/PUT /api/admin/products`、`POST .../toggle`、`POST .../restock`、`GET/POST/PUT/DELETE /api/admin/categories` |
 | 订单管理 | 状态 Tab（全部/未付款/待发货/已发货/运输中/已签收/售后中）带角标、搜索、详情时间线（含支付状态/预支付单号）、发货（物流公司+单号）、修改单号、推进状态、导出 CSV；8 秒轮询新订单；未付款订单不可发货 | `GET /api/admin/orders`、`GET .../orders/<no>`、`POST .../ship`、`POST .../status` |
 | 售后审核 | 待审核/已通过/已退款/已驳回 Tab、审核通过、驳回（必填备注）、确认退款（订单标记已退款、`pay_status='refunded'` 并只回补一次库存） | `GET /api/admin/returns`、`POST .../review`、`POST .../refund` |
@@ -131,7 +131,7 @@
 所有自动化测试使用独立测试库 `purrfeeder_test`（同一套便携 PostgreSQL 实例），不会动开发库 `purrfeeder`。
 
 ```powershell
-# 1) 单元/接口测试（35 项，实测约 322 秒 / 5 分半钟）
+# 1) 单元/接口测试（38 项）
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*.py" -v
 
 # 2) 前台浏览器端到端（Playwright + 本机 Edge，15 步，端口 5077）
@@ -149,6 +149,8 @@ $env:PF_SHOT_DIR = "D:\Users\xianyu\Desktop\期末材料\测试脚本\flask_admi
 - `tests/test_markup.py`（3 项）：模板/静态资源引用与 id 审计。
 - `tests/test_admin_api.py`（10 项）：第一步后台接口与业务回归。
 - `tests/test_step2_features.py`（10 项）：验证码注册/找回/短信登录、后台权限边界、轮播 CRUD、热门排序与下架过滤、多图与品类、评论提交/隐藏/精选/删除、微信支付全链路防重（含伪造签名/篡改金额/重复 notify）、支付宝取消回补库存且不重复回补、demo reset、政策页文案。
+- `tests/test_fix_regressions.py`（3 项）：价格统一两位小数、未付款/已取消/已退款不计入支付转化且多笔订单转化率≤100%、旧支付流程只在支付成功时写入一条 purchase 事件。
+- `tests/e2e_fix_verify.py`：独立测试库 + 端口 5098 的浏览器实测（价格 $123.45 一致、未付/取消/2 笔支付/双访客/演示数据看板数值、截图写 `测试脚本\flask_fix_shots`）。
 - `tests/evidence/`：第一步关键截图与 SQL 查库证据；第二步 27 张验收截图见 `D:\Users\xianyu\Desktop\期末材料\测试脚本\flask_step2_shots\`。
 
 ## 九、目录结构

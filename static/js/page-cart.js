@@ -260,11 +260,13 @@
           fCountry: fields.fCountry, fState: fields.fState, fCity: fields.fCity,
           fZip: fields.fZip, fAddr: fields.fAddr,
           payment_method: selectedPay,
+          vid: (PF.visitorId ? PF.visitorId() : ''),
         },
       });
       const order = data.order || {};
       setCart(data.cart);
-      PF.track('purchase', { transaction_id: data.orderNo || order.order_no, value: data.total || order.total, payment_type: order.payment_name || selectedPay });
+      // purchase 事件统一由后端在「下单即已支付（PayPal 等）」或「模拟支付首次成功回调」时写入，
+      // 前端不再在下单/跳转收银台时上报，避免未付款或已取消订单被算成购买。
       const cashierUrl = data.cashierUrl || order.cashierUrl || '';
       if (cashierUrl) {
         // 微信 / 支付宝模拟支付：跳到模拟收银台完成扫码支付

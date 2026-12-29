@@ -148,6 +148,7 @@ def stop_local_postgres() -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    global _started_here
     parser = argparse.ArgumentParser(description="PurrFeeder local PostgreSQL helper")
     parser.add_argument("action", choices=["start", "stop", "status", "url"])
     args = parser.parse_args(argv)

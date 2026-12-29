@@ -578,6 +578,22 @@ def order_public(conn, row) -> dict:
     return o
 
 
+def _order_visitor_id(payload: dict, user_id: int | None, session_key: str, order_no: str) -> str:
+    """解析订单所属访客标识：优先前端 vid，其次会话记录的 vid，最后按账号/会话派生稳定标识。"""
+    for key in ("vid", "visitor_id", "visitorId"):
+        value = str(payload.get(key) or "").strip()
+        if value:
+            return value[:80]
+    sess_vid = str(session.get("visitor_id") or "").strip()
+    if sess_vid:
+        return sess_vid[:80]
+    if user_id:
+        return f"user:{int(user_id)}"[:80]
+    if session_key:
+        return f"guest:{session_key}"[:80]
+    return f"order:{order_no}"[:80]
+
+
 def create_order(conn, payload: dict, user_id: int | None) -> dict:
     fields = ["name", "phone", "email", "country", "state", "city", "zip", "address"]
     data = {k: str(payload.get(k, "")).strip() for k in fields}
@@ -604,6 +620,8 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
     cart = get_cart(conn, create=True)
     coupon_code = cart["coupon_code"] or ""
     order_no = _order_no(conn)
+    session_key = session.get("cart_token", "") or str(cart.get("session_key") or "")
+    visitor_id = _order_visitor_id(payload, user_id, session_key, order_no)
     tracking_no = ""
     # wechat / alipay：模拟支付状态机（下单待付款 + 预扣库存，销量与优惠码核销留到支付回调）
     simulated = payment in SIMULATED_PAY_CHANNELS
@@ -618,14 +636,14 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
         with conn:
             cur = conn.execute(
                 """INSERT INTO orders
-                   (order_no, user_id, session_key, email, name, phone, country, state, city, zip,
+                   (order_no, user_id, session_key, visitor_id, email, name, phone, country, state, city, zip,
                     address, payment_method, payment_name, subtotal, discount, shipping, total,
                     coupon_code, status, status_index, tracking_no, status_logs_json,
                     pay_status, pay_channel, paid_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?)
                    RETURNING id, created_at""",
                 (
-                    order_no, user_id, session.get("cart_token", ""),
+                    order_no, user_id, session_key, visitor_id,
                     data["email"], data["name"], data["phone"], data["country"], data["state"],
                     data["city"], data["zip"], data["address"], payment, PAY_NAMES[payment],
                     summary["subtotal"], summary["discount"], 0.0, summary["total"],
@@ -673,6 +691,21 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
                     raise ValueError("优惠码已失效或被领完，请刷新购物车后重试")
             conn.execute("DELETE FROM cart_items WHERE cart_id = ?", (cart["id"],))
             conn.execute("UPDATE carts SET coupon_code = '' WHERE id = ?", (cart["id"],))
+            if not simulated:
+                # 旧流程（PayPal/Stripe/Apple Pay）下单即视为已支付：同事务写入一条真实 purchase 事件，
+                # 供看板按独立访客统计支付转化率。
+                purchase_payload = {
+                    "vid": visitor_id,
+                    "order_no": order_no,
+                    "value": money(summary["total"]),
+                    "payment_type": payment,
+                    "payment_name": PAY_NAMES[payment],
+                    "source": "order_create",
+                }
+                conn.execute(
+                    "INSERT INTO events(event, payload) VALUES (?, ?)",
+                    ("purchase", json.dumps(purchase_payload, ensure_ascii=False)),
+                )
     except Exception:
         raise
 

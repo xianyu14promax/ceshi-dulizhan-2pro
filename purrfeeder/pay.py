@@ -203,6 +203,30 @@ def notify():
                    WHERE code = ? AND active = 1 AND (max_uses = 0 OR used_count < max_uses)""",
                 (order["coupon_code"],),
             )
+        # 首次支付成功：写入唯一一条 purchase 事件（带订单号与访客 vid），
+        # 看板按「有效支付订单关联的访客」统计支付转化率，重复 notify 不会重复写入。
+        vid = str(order.get("visitor_id") or "").strip()
+        if not vid:
+            if order.get("user_id") is not None:
+                vid = f"user:{int(order['user_id'])}"
+            elif (order.get("session_key") or "").strip():
+                vid = f"guest:{order['session_key']}"
+            else:
+                vid = f"order:{order_no}"
+            vid = vid[:80]
+            conn.execute("UPDATE orders SET visitor_id = ? WHERE id = ?", (vid, order["id"]))
+        purchase_payload = {
+            "vid": vid,
+            "order_no": order_no,
+            "value": money(order["total"]),
+            "payment_type": channel,
+            "payment_name": order.get("payment_name") or PAY_CHANNELS.get(channel, ""),
+            "source": "pay_notify",
+        }
+        conn.execute(
+            "INSERT INTO events(event, payload) VALUES (?, ?)",
+            ("purchase", json.dumps(purchase_payload, ensure_ascii=False)),
+        )
         conn.commit()
         return jsonify({"ok": True, "status": "paid", "firstPaid": True, "tradeNo": trade_no})
 
