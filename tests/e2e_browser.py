@@ -273,10 +273,10 @@ def main() -> int:
             expect(page.locator("#cartMsg")).to_contain_text("必填")
 
             with expect_api("PUT", "/api/preferences", 200):
-                page.click('#payGrid [data-pay="stripe"]')
-            expect(page.locator('#payGrid [data-pay="stripe"]')).to_have_attribute("aria-checked", "true")
+                page.click('#payGrid [data-pay="paypal"]')
+            expect(page.locator('#payGrid [data-pay="paypal"]')).to_have_attribute("aria-checked", "true")
             page.reload(wait_until="networkidle")
-            expect(page.locator('#payGrid [data-pay="stripe"]')).to_have_attribute("aria-checked", "true")
+            expect(page.locator('#payGrid [data-pay="paypal"]')).to_have_attribute("aria-checked", "true")
             # cart survived reload
             expect(page.locator("#cartList .cart-item")).to_have_count(3)
             expect(page.locator("#couponHint")).to_contain_text("已应用")
@@ -294,7 +294,7 @@ def main() -> int:
             expect(page.locator("#overlay")).to_have_class("overlay show")
             order_no = page.locator("#orderNo").inner_text().strip()
             assert order_no.startswith("PF"), order_no
-            expect(page.locator("#modalTotal")).to_contain_text("Stripe")
+            expect(page.locator("#modalTotal")).to_contain_text("PayPal")
             expect(page.locator("#modalEmailLine")).to_contain_text("admin@purrfeeder.com")
             expect(page.locator("#cartTitleCount")).to_have_text("0")
             steps.append(f"cart: qty/coupon/payment persistence/order {order_no} works")
@@ -408,6 +408,11 @@ def main() -> int:
             expect(p2.locator("#panelRegister")).to_be_visible()
             p2.fill("#regName", "检查用户")
             p2.fill("#regEmail", "checkuser@example.com")
+            with p2.expect_response(lambda r: "/api/auth/send-code" in r.url and r.request.method == "POST" and r.status == 200):
+                p2.click("#regSendCode")
+            expect(p2.locator("#regDemoCode")).to_be_visible()
+            p2.click("#regDemoFill")
+            expect(p2.locator("#regCode")).to_have_value(re.compile(r"^\d{6}$"))
             p2.fill("#regPwd", "secret1")
             p2.fill("#regPwd2", "secret1")
             p2.check("#regAgree")

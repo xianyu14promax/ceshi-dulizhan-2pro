@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS reviews (
     text TEXT NOT NULL,
     variant_label TEXT NOT NULL DEFAULT '',
     is_featured INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'visible',
     created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
 );
 
@@ -152,6 +153,10 @@ CREATE TABLE IF NOT EXISTS orders (
     tracking_no TEXT NOT NULL DEFAULT '',
     shipping_carrier TEXT NOT NULL DEFAULT '',
     status_logs_json TEXT NOT NULL DEFAULT '[]',
+    pay_status TEXT NOT NULL DEFAULT 'paid',
+    pay_channel TEXT NOT NULL DEFAULT '',
+    prepay_id TEXT NOT NULL DEFAULT '',
+    paid_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
 );
 
@@ -195,7 +200,32 @@ CREATE TABLE IF NOT EXISTS events (
     created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
 );
 
+CREATE TABLE IF NOT EXISTS verification_codes (
+    id SERIAL PRIMARY KEY,
+    target TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    purpose TEXT NOT NULL DEFAULT 'register',
+    code TEXT NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0,
+    attempts INTEGER NOT NULL DEFAULT 0,
+    expires_at BIGINT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+);
+
+CREATE TABLE IF NOT EXISTS banners (
+    id SERIAL PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT '',
+    subtitle TEXT NOT NULL DEFAULT '',
+    image TEXT NOT NULL,
+    link_url TEXT NOT NULL DEFAULT '/products',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+);
+
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
+CREATE INDEX IF NOT EXISTS idx_verification_lookup ON verification_codes(target, channel, purpose, used);
+CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id);
 CREATE INDEX IF NOT EXISTS idx_cart_items_cart ON cart_items(cart_id);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
 CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(email);

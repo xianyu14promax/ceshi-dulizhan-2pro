@@ -3,17 +3,30 @@
 <main>
   <!-- ============ 首屏 ============ -->
   <section class="hero-wrap">
-    <div class="hero">
-      <div class="hero-media" aria-hidden="true"></div>
-      <div class="hero-copy">
-        <h1>多宠家庭，<br>终于知道每只吃了多少</h1>
-        <p class="hero-sub">AI 识别每只宠物，<br>远程记录进食量</p>
-        <a class="hero-cta" href="{{ url_for('views.product_detail', product_id=1) }}" onclick="PF.track('hero_cta_click', { location: 'home_hero' })">
-          首发早鸟价 $89
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
-        </a>
-        <div class="hero-note"><span></span>限时优惠，仅限前 500 名下单用户<span></span></div>
+    <div class="hero" id="heroCarousel" data-count="{{ banners|length }}">
+      {% for b in banners %}
+      <div class="hero-slide{{ ' active' if loop.first else '' }}" data-idx="{{ loop.index0 }}" data-link="{{ b.link_url }}">
+        <div class="hero-media" aria-hidden="true" style="background-image: url('{{ b.img_url }}');"></div>
+        <div class="hero-copy">
+          <h1>{% for line in b.title_lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</h1>
+          <p class="hero-sub">{% for line in b.subtitle_lines %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
+          <a class="hero-cta" href="{{ b.link_url }}" onclick="PF.track('hero_cta_click', { location: 'home_hero', banner: {{ b.id|tojson }} })">
+            首发早鸟价 $89
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg>
+          </a>
+          <div class="hero-note"><span></span>限时优惠，仅限前 500 名下单用户<span></span></div>
+        </div>
       </div>
+      {% endfor %}
+      {% if banners|length > 1 %}
+      <button class="hero-arrow prev" id="heroPrev" type="button" aria-label="上一张轮播">&#8249;</button>
+      <button class="hero-arrow next" id="heroNext" type="button" aria-label="下一张轮播">&#8250;</button>
+      <div class="hero-dots" id="heroDots" role="tablist" aria-label="轮播图切换">
+        {% for b in banners %}
+        <button class="hero-dot{{ ' active' if loop.first else '' }}" type="button" role="tab" aria-selected="{{ 'true' if loop.first else 'false' }}" data-idx="{{ loop.index0 }}" aria-label="切换到第 {{ loop.index }} 张"></button>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
   </section>
 
@@ -222,21 +235,26 @@
   <section class="section" id="reviews">
     <div class="container">
       <div class="section-head reveal">
-        <span class="eyebrow">用户评价</span>
+        <span class="eyebrow">热门评论</span>
         <h2 class="section-title">铲屎官们怎么说</h2>
       </div>
-      <div class="reviews reveal">
+      <div class="reviews reveal" id="homeReviews">
         {% for r in reviews %}
-        <article class="review">
+        <article class="review" data-review-id="{{ r.id }}">
           <div class="stars">
             {% for _ in range(5) %}<svg viewBox="0 0 24 24" fill="#E07A5F" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
           </div>
           <p>“{{ r.text }}”</p>
           <div class="review-author">
-            <div class="avatar">{{ r.avatar }}</div>
+            <div class="avatar">{{ r.avatar or (r.author[:1] if r.author else '用') }}</div>
             <div><strong>{{ r.author }}</strong><small>{{ r.location }}</small></div>
           </div>
+          {% if r.product_name %}
+          <a class="review-product" href="{{ r.product_url }}">来自：{{ r.product_name }}</a>
+          {% endif %}
         </article>
+        {% else %}
+        <p class="reviews-empty">暂无精选评论。你可以在商品详情页发表评价，管理员可在后台设为热门评论。</p>
         {% endfor %}
       </div>
     </div>

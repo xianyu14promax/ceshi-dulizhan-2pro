@@ -105,6 +105,23 @@ COUPONS = [
 ]
 
 
+def build_reviews() -> list[tuple]:
+    """初始种子评论（59 条）：商品 1 三条精选 + 其余每个商品两条分类评论。"""
+    products = build_products()
+    review_rows = []
+    for author, avatar, location, rating, text, variant_label, featured in PRODUCT_1_REVIEWS:
+        review_rows.append((1, author, avatar, location, rating, text, variant_label, featured))
+    for p in products:
+        if p["id"] == 1:
+            continue
+        texts = CATEGORY_REVIEW_TEXT[p["category"]]
+        authors = [("王女士", "王", "加州 · 美国"), ("李先生", "李", "安大略省 · 加拿大")]
+        for i, text in enumerate(texts):
+            author, avatar, location = authors[i]
+            review_rows.append((p["id"], author, avatar, location, p["rating"], text, "", 1 if i == 0 else 0))
+    return review_rows
+
+
 def seed_database(db) -> None:
     """Insert seed data into an empty database connection."""
     if db.execute("SELECT COUNT(*) AS n FROM products").fetchone()["n"]:
@@ -153,17 +170,7 @@ def seed_database(db) -> None:
         variant_rows,
     )
 
-    review_rows = []
-    for author, avatar, location, rating, text, variant_label, featured in PRODUCT_1_REVIEWS:
-        review_rows.append((1, author, avatar, location, rating, text, variant_label, featured))
-    for p in products:
-        if p["id"] == 1:
-            continue
-        texts = CATEGORY_REVIEW_TEXT[p["category"]]
-        authors = [("王女士", "王", "加州 · 美国"), ("李先生", "李", "安大略省 · 加拿大")]
-        for i, text in enumerate(texts):
-            author, avatar, location = authors[i]
-            review_rows.append((p["id"], author, avatar, location, p["rating"], text, "", 1 if i == 0 else 0))
+    review_rows = build_reviews()
     db.executemany(
         """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",

@@ -113,8 +113,13 @@ def main() -> int:
             shot(page, "01_admin_gate.png")
 
             # 普通买家账号：注册后尝试登录后台 → 明确提示无权限
+            code_resp = bctx.request.post(BASE + "/api/auth/send-code", data={
+                "email": BUYER_EMAIL, "purpose": "register",
+            })
+            assert code_resp.status == 200, code_resp.text()
             r = bctx.request.post(BASE + "/api/auth/register", data={
                 "name": "E2E 买家", "email": BUYER_EMAIL, "password": BUYER_PWD,
+                "code": code_resp.json().get("devCode", ""),
             })
             assert r.status == 201, r.text()
             page.fill("#admAccount", BUYER_EMAIL)
@@ -564,8 +569,13 @@ def main() -> int:
             steps.append("users: 累计订单/实付展示、重置密码（旧失效新可用）、禁用后登录被拒/启用恢复、订阅添加/去重/复制/退订、删除账号保留历史订单")
 
             # 再注册一个保留账号，验证重置业务数据后仍存在
+            code_resp = bctx.request.post(BASE + "/api/auth/send-code", data={
+                "email": KEEP_EMAIL, "purpose": "register",
+            })
+            assert code_resp.status == 200, code_resp.text()
             r = bctx.request.post(BASE + "/api/auth/register", data={
                 "name": "保留用户", "email": KEEP_EMAIL, "password": "keep12345",
+                "code": code_resp.json().get("devCode", ""),
             })
             assert r.status == 201, r.text()
             goto_module("users")

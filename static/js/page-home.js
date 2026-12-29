@@ -1,6 +1,79 @@
 (function () {
   'use strict';
 
+  /* ---------- 首页轮播图（1 张时与原静态首屏一致，>1 张启用箭头/圆点/5 秒自动轮播） ---------- */
+  const hero = document.getElementById('heroCarousel');
+  if (hero) {
+    const slides = Array.from(hero.querySelectorAll('.hero-slide'));
+    const dots = Array.from(hero.querySelectorAll('.hero-dot'));
+    let cur = 0;
+    let timer = null;
+
+    function show(idx, track) {
+      if (!slides.length) return;
+      cur = (idx + slides.length) % slides.length;
+      slides.forEach(function (s, i) {
+        s.classList.toggle('active', i === cur);
+      });
+      dots.forEach(function (d, i) {
+        d.classList.toggle('active', i === cur);
+        d.setAttribute('aria-selected', i === cur ? 'true' : 'false');
+      });
+      if (track) PF.track('banner_change', { index: cur });
+    }
+
+    function stopTimer() {
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+
+    function startTimer() {
+      stopTimer();
+      if (slides.length > 1) {
+        timer = setInterval(function () { show(cur + 1, false); }, 5000);
+      }
+    }
+
+    if (slides.length > 1) {
+      const prevBtn = document.getElementById('heroPrev');
+      const nextBtn = document.getElementById('heroNext');
+      if (prevBtn) prevBtn.addEventListener('click', function () { show(cur - 1, true); startTimer(); });
+      if (nextBtn) nextBtn.addEventListener('click', function () { show(cur + 1, true); startTimer(); });
+      dots.forEach(function (dot) {
+        dot.addEventListener('click', function () {
+          show(Number(dot.dataset.idx || 0), true);
+          startTimer();
+        });
+      });
+      hero.addEventListener('mouseenter', stopTimer);
+      hero.addEventListener('mouseleave', startTimer);
+      // 触摸左右滑动切换
+      let touchX = null;
+      hero.addEventListener('touchstart', function (e) {
+        if (e.touches && e.touches.length === 1) touchX = e.touches[0].clientX;
+      }, { passive: true });
+      hero.addEventListener('touchend', function (e) {
+        if (touchX === null || !e.changedTouches || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchX;
+        touchX = null;
+        if (Math.abs(dx) > 40) {
+          show(dx < 0 ? cur + 1 : cur - 1, true);
+          startTimer();
+        }
+      }, { passive: true });
+      startTimer();
+    }
+
+    // 点击轮播图片区域跳转后台配置的链接
+    slides.forEach(function (slide) {
+      const media = slide.querySelector('.hero-media');
+      if (!media) return;
+      media.addEventListener('click', function () {
+        const link = slide.dataset.link;
+        if (link) window.location.href = link;
+      });
+    });
+  }
+
   const grid = document.getElementById('productGrid');
   if (grid) {
     grid.addEventListener('click', async function (e) {

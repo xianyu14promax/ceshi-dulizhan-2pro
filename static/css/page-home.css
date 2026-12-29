@@ -150,11 +150,69 @@
     background: #eae7e0;
     border: 1px solid rgba(55, 90, 96, .09);
     border-radius: 12px;
+    display: grid;
   }
+  .hero-slide {
+    grid-area: 1 / 1;
+    position: relative;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity .45s ease;
+  }
+  .hero-slide.active {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .hero-arrow {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(55, 90, 96, .18);
+    background: rgba(250, 250, 248, .88);
+    color: var(--ink-deep);
+    font-size: 24px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background .2s, transform .2s;
+  }
+  .hero-arrow:hover { background: #fff; transform: translateY(-50%) scale(1.05); }
+  .hero-arrow.prev { left: 14px; }
+  .hero-arrow.next { right: 14px; }
+  .hero-dots {
+    position: absolute;
+    left: 50%;
+    bottom: 14px;
+    transform: translateX(-50%);
+    z-index: 3;
+    display: flex;
+    gap: 7px;
+  }
+  .hero-dot {
+    width: 9px;
+    height: 9px;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: rgba(55, 90, 96, .28);
+    cursor: pointer;
+    transition: width .2s, background .2s;
+  }
+  .hero-dot.active { width: 22px; background: var(--accent, #E07A5F); }
   .hero-media {
     position: absolute;
     inset: 0;
     background: url('/static/images/home-hero.jpg') center 78% / cover no-repeat;
+    cursor: pointer;
   }
   .hero-media::after {
     content: "";
@@ -400,6 +458,9 @@
   }
   .review-author strong { display: block; font-size: 13px; color: var(--ink-deep); line-height: 1.4; }
   .review-author small { display: block; font-size: 11.5px; color: #8c9794; margin-top: 2px; }
+  .review-product { display: inline-block; margin-top: 10px; font-size: 11.5px; color: var(--accent); text-decoration: none; }
+  .review-product:hover { text-decoration: underline; }
+  .reviews-empty { grid-column: 1 / -1; color: #8c9794; font-size: 13px; text-align: center; padding: 18px 0; }
 
   /* ================= 购买 CTA ================= */
   .cta-wrap { padding-bottom: 54px; }

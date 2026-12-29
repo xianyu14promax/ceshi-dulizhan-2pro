@@ -46,6 +46,30 @@
     });
   }
 
+  /* ---------- 待付款订单：取消订单 ---------- */
+  const ordersList = $('ordersList');
+  if (ordersList) {
+    ordersList.addEventListener('click', async function (e) {
+      const btn = e.target.closest('[data-order-cancel]');
+      if (!btn || btn.disabled) return;
+      const orderNo = btn.dataset.orderCancel;
+      if (!window.confirm('确定取消订单 ' + orderNo + ' 吗？取消后会释放预扣库存，需要重新下单。')) return;
+      btn.disabled = true;
+      const original = btn.textContent;
+      btn.textContent = '取消中…';
+      try {
+        const data = await PF.api('/api/orders/' + encodeURIComponent(orderNo) + '/cancel', { method: 'POST', body: {} });
+        PF.showToast(data.alreadyCancelled ? '订单已是取消状态' : '订单已取消，库存已释放');
+        if (window.location.hash !== '#orders') window.location.hash = '#orders';
+        setTimeout(function () { window.location.reload(); }, 500);
+      } catch (err) {
+        btn.disabled = false;
+        btn.textContent = original;
+        PF.showToast(err.message || '取消订单失败');
+      }
+    });
+  }
+
   /* ---------- 退换 / 保修申请 ---------- */
   const returnForm = $('returnForm');
   if (returnForm) {

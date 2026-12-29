@@ -227,13 +227,17 @@ class PurrFeederAppTestCase(unittest.TestCase):
         self.assertIsNone(self.client.get("/api/auth/me").get_json()["user"])
 
     def test_register_and_duplicate(self) -> None:
+        # 第二步：注册需邮箱验证码（演示模式 send-code 返回 devCode）
+        code_resp = self.client.post("/api/auth/send-code", json={"email": "new@example.com", "purpose": "register"})
+        self.assertEqual(code_resp.status_code, 200, code_resp.get_data(as_text=True))
+        code = code_resp.get_json()["devCode"]
         r = self.client.post("/api/auth/register", json={
-            "name": "新用户", "email": "new@example.com", "password": "secret1",
+            "name": "新用户", "email": "new@example.com", "password": "secret1", "code": code,
         })
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.get_json()["user"]["email"], "new@example.com")
         dup = self.client.post("/api/auth/register", json={
-            "name": "新用户", "email": "new@example.com", "password": "secret1",
+            "name": "新用户", "email": "new@example.com", "password": "secret1", "code": code,
         })
         self.assertEqual(dup.status_code, 409)
         short = self.client.post("/api/auth/register", json={

@@ -2,13 +2,24 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import uuid
 from datetime import date
 from urllib.parse import quote
 
 from flask import session
 
-PAY_NAMES = {"paypal": "PayPal", "stripe": "Stripe", "apple": "Apple Pay"}
+# 支付方式：wechat / alipay 走「下单预扣库存 → 收银台模拟扫码 → 支付回调核销」状态机；
+# paypal / stripe / apple 保留第一步的旧流程（下单即视为已支付，用于回归兼容）。
+PAY_NAMES = {
+    "wechat": "微信支付",
+    "alipay": "支付宝支付",
+    "paypal": "PayPal",
+    "stripe": "Stripe",
+    "apple": "Apple Pay",
+}
+SIMULATED_PAY_CHANNELS = ("wechat", "alipay")
+PAY_CHANNEL_NAMES = {"wechat": "微信支付", "alipay": "支付宝支付", "paypal": "PayPal", "": ""}
 STEP_NAMES = ["已下单", "已发货", "运输中", "已签收"]
 RETURN_TYPES = ("退货", "换货", "保修")
 
@@ -123,7 +134,7 @@ def get_product(conn, product_id: int, lang: str = "zh") -> dict | None:
     ]
     p["reviews"] = [
         dict(r) for r in conn.execute(
-            "SELECT * FROM reviews WHERE product_id = ? ORDER BY is_featured DESC, id DESC",
+            "SELECT * FROM reviews WHERE product_id = ? AND status = 'visible' ORDER BY is_featured DESC, id DESC",
             (product_id,),
         ).fetchall()
     ]
@@ -143,6 +154,73 @@ def featured_products(conn, lang: str = "zh") -> list[dict]:
         "SELECT * FROM products WHERE is_featured = 1 AND on_shelf = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
     ).fetchall()
     return [serialize_product(r, lang) for r in rows]
+
+
+def category_rows(conn) -> list[dict]:
+    return [
+        dict(r) for r in conn.execute(
+            "SELECT * FROM categories ORDER BY sort_order ASC, slug ASC"
+        ).fetchall()
+    ]
+
+
+def safe_link(url: str) -> str:
+    """只允许站内路径（/ 开头且不是 //）或 http(s) 链接，防止 javascript: 等 XSS。"""
+    url = (url or "").strip()
+    if url.startswith("/") and not url.startswith("//"):
+        return url
+    if url.startswith("http://") or url.startswith("https://"):
+        return url
+    return "/products"
+
+
+def active_banners(conn) -> list[dict]:
+    rows = conn.execute(
+        "SELECT * FROM banners WHERE enabled = 1 ORDER BY sort_order ASC, id ASC"
+    ).fetchall()
+    out = []
+    for r in rows:
+        b = dict(r)
+        b["img_url"] = img_url(b["image"])
+        b["link_url"] = safe_link(b["link_url"])
+        title = (b.get("title") or "").replace("\r\n", "\n")
+        subtitle = (b.get("subtitle") or "").replace("\r\n", "\n")
+        b["title_lines"] = [line for line in title.split("\n")] if title else []
+        b["subtitle_lines"] = [line for line in subtitle.split("\n")] if subtitle else []
+        out.append(b)
+    if not out:
+        # 全部停用/删光时首页回退默认静态首屏（home-hero.jpg），不报错
+        out.append({
+            "id": 0,
+            "title": "多宠家庭，\n终于知道每只吃了多少",
+            "subtitle": "AI 识别每只宠物，\n远程记录进食量",
+            "image": "images/home-hero.jpg",
+            "img_url": img_url("images/home-hero.jpg"),
+            "link_url": "/products",
+            "sort_order": 0,
+            "enabled": 1,
+            "title_lines": ["多宠家庭，", "终于知道每只吃了多少"],
+            "subtitle_lines": ["AI 识别每只宠物，", "远程记录进食量"],
+            "is_fallback": True,
+        })
+    return out
+
+
+def hot_reviews(conn, limit: int = 6) -> list[dict]:
+    rows = conn.execute(
+        """SELECT r.*, p.name AS product_name, p.img AS product_img
+           FROM reviews r JOIN products p ON p.id = r.product_id
+           WHERE r.is_featured = 1 AND r.status = 'visible' AND p.on_shelf = 1
+           ORDER BY r.id DESC LIMIT ?""",
+        (limit,),
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        d["img_url"] = img_url(d.get("product_img") or "")
+        d["product_url"] = f"/products/{d['product_id']}"
+        out.append(d)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -452,8 +530,26 @@ def order_public(conn, row) -> dict:
     base_status = STEP_NAMES[o["status_index"]]
     o["fulfillment_status"] = base_status
     o["fulfillmentStatus"] = base_status
-    o["refunded"] = (o.get("status") or "").strip() == "已退款"
-    o["status"] = "已退款" if o["refunded"] else base_status
+    raw_status = (o.get("status") or "").strip()
+    pay_status = (o.get("pay_status") or "paid").strip()
+    o["pay_status"] = pay_status
+    o["payStatus"] = pay_status
+    o["pay_channel"] = o.get("pay_channel") or ""
+    o["pay_channel_name"] = PAY_CHANNEL_NAMES.get(o["pay_channel"], o["pay_channel"])
+    o["prepay_id"] = o.get("prepay_id") or ""
+    o["paid_at"] = o.get("paid_at") or ""
+    o["refunded"] = raw_status == "已退款" or pay_status == "refunded"
+    o["cancelled"] = (pay_status == "unpaid" and raw_status == "已取消")
+    o["unpaid"] = (pay_status == "unpaid" and not o["cancelled"])
+    if o["refunded"]:
+        o["status"] = "已退款"
+    elif o["cancelled"]:
+        o["status"] = "已取消"
+    elif o["unpaid"]:
+        o["status"] = "待付款"
+    else:
+        o["status"] = base_status
+    o["cashierUrl"] = f"/cashier?order_no={o['order_no']}" if o["unpaid"] else ""
     if not o.get("tracking_no") and o["status_index"] >= 1:
         digits = re.sub(r"\D", "", o["order_no"])
         o["tracking_no"] = "PFTRK" + digits
@@ -509,29 +605,37 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
     coupon_code = cart["coupon_code"] or ""
     order_no = _order_no(conn)
     tracking_no = ""
+    # wechat / alipay：模拟支付状态机（下单待付款 + 预扣库存，销量与优惠码核销留到支付回调）
+    simulated = payment in SIMULATED_PAY_CHANNELS
+    now_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+    order_status = "待付款" if simulated else "已下单"
+    pay_status = "unpaid" if simulated else "paid"
+    paid_at = "" if simulated else now_text
+    first_log = {"status": order_status, "time": now_text}
+    if simulated:
+        first_log["note"] = "已提交订单，待支付"
     try:
         with conn:
             cur = conn.execute(
                 """INSERT INTO orders
                    (order_no, user_id, session_key, email, name, phone, country, state, city, zip,
                     address, payment_method, payment_name, subtotal, discount, shipping, total,
-                    coupon_code, status, status_index, tracking_no)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '已下单', 0, '')
+                    coupon_code, status, status_index, tracking_no, status_logs_json,
+                    pay_status, pay_channel, paid_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?, ?, ?)
                    RETURNING id, created_at""",
                 (
                     order_no, user_id, session.get("cart_token", ""),
                     data["email"], data["name"], data["phone"], data["country"], data["state"],
                     data["city"], data["zip"], data["address"], payment, PAY_NAMES[payment],
                     summary["subtotal"], summary["discount"], 0.0, summary["total"],
-                    summary["coupon_code"] or "",
+                    summary["coupon_code"] or "", order_status,
+                    json.dumps([first_log], ensure_ascii=False),
+                    pay_status, payment, paid_at,
                 ),
             )
             created = cur.fetchone()
             order_id = created["id"]
-            conn.execute(
-                "UPDATE orders SET status_logs_json = ? WHERE id = ?",
-                (json.dumps([{"status": "已下单", "time": created["created_at"]}], ensure_ascii=False), order_id),
-            )
             for it in summary["items"]:
                 prod = conn.execute(
                     "SELECT name, on_shelf FROM products WHERE id = ?", (it["product_id"],)
@@ -557,7 +661,9 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (order_id, it["product_id"], it["name"], it["variant"], it["price"], it["qty"], it["img"]),
                 )
-            if summary["coupon"]:
+            # 旧支付方式（paypal/stripe/apple）在下单时核销优惠码；
+            # wechat/alipay 的优惠码 used_count 只在首次支付成功回调时核销（见 purrfeeder/pay.py）
+            if summary["coupon"] and not simulated:
                 cur_coupon = conn.execute(
                     """UPDATE coupons SET used_count = used_count + 1
                        WHERE code = ? AND active = 1 AND (max_uses = 0 OR used_count < max_uses)""",
@@ -573,6 +679,8 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
     row = conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
     order = order_public(conn, row)
     order["tracking_no"] = tracking_no
+    order["orderNo"] = order_no
+    order["cashierUrl"] = f"/cashier?order_no={order_no}" if simulated else ""
     return order
 
 

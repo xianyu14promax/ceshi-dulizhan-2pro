@@ -7,7 +7,8 @@
   if (!cartList || !page) return;
 
   let cart = (window.PF_BOOTSTRAP && PF_BOOTSTRAP.cart) || { items: [], count: 0, subtotal: 0, discount: 0, total: 0, coupon: null, coupon_code: '' };
-  let selectedPay = (window.PF_BOOTSTRAP && PF_BOOTSTRAP.prefs && PF_BOOTSTRAP.prefs.pay_pref) || 'paypal';
+  const bootPref = (window.PF_BOOTSTRAP && PF_BOOTSTRAP.prefs && PF_BOOTSTRAP.prefs.pay_pref) || '';
+  let selectedPay = ['wechat', 'alipay', 'paypal'].indexOf(bootPref) >= 0 ? bootPref : 'wechat';
   const money = function (n) { return PF.money(n); };
   const esc = function (s) { return PF.esc(s); };
 
@@ -261,13 +262,19 @@
           payment_method: selectedPay,
         },
       });
-      const order = data.order;
+      const order = data.order || {};
       setCart(data.cart);
-      $('orderNo').textContent = order.order_no;
-      $('modalTotal').textContent = money(order.total) + ' · ' + order.payment_name;
-      $('modalEmailLine').textContent = '订单确认邮件已发送至 ' + order.email + '（演示）';
+      PF.track('purchase', { transaction_id: data.orderNo || order.order_no, value: data.total || order.total, payment_type: order.payment_name || selectedPay });
+      const cashierUrl = data.cashierUrl || order.cashierUrl || '';
+      if (cashierUrl) {
+        // 微信 / 支付宝模拟支付：跳到模拟收银台完成扫码支付
+        window.location.href = cashierUrl;
+        return;
+      }
+      $('orderNo').textContent = order.order_no || data.orderNo || '';
+      $('modalTotal').textContent = money(data.total || order.total) + ' · ' + (order.payment_name || '');
+      $('modalEmailLine').textContent = '订单确认邮件已发送至 ' + (order.email || fields.fEmail) + '（演示）';
       $('overlay').classList.add('show');
-      PF.track('purchase', { transaction_id: order.order_no, value: order.total, payment_type: order.payment_name });
     } catch (err) {
       $('cartMsg').textContent = err.message || '提交订单失败';
       PF.showToast(err.message || '提交订单失败');

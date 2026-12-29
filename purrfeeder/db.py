@@ -80,7 +80,81 @@ MIGRATIONS = [
     "ALTER TABLE returns ADD COLUMN IF NOT EXISTS reviewed_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE returns ADD COLUMN IF NOT EXISTS refunded_at TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE coupons ADD COLUMN IF NOT EXISTS expires_at TEXT NOT NULL DEFAULT ''",
+    # 第二步：验证码表、轮播表、评论状态列、订单支付状态列
+    """CREATE TABLE IF NOT EXISTS verification_codes (
+        id SERIAL PRIMARY KEY,
+        target TEXT NOT NULL,
+        channel TEXT NOT NULL,
+        purpose TEXT NOT NULL DEFAULT 'register',
+        code TEXT NOT NULL,
+        used INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        expires_at BIGINT NOT NULL,
+        created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_verification_lookup ON verification_codes(target, channel, purpose, used)",
+    """CREATE TABLE IF NOT EXISTS banners (
+        id SERIAL PRIMARY KEY,
+        title TEXT NOT NULL DEFAULT '',
+        subtitle TEXT NOT NULL DEFAULT '',
+        image TEXT NOT NULL,
+        link_url TEXT NOT NULL DEFAULT '/products',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )""",
+    "ALTER TABLE reviews ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'visible'",
+    "CREATE INDEX IF NOT EXISTS idx_reviews_product ON reviews(product_id)",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_status TEXT NOT NULL DEFAULT 'paid'",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_channel TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS prepay_id TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TEXT NOT NULL DEFAULT ''",
 ]
+
+DEFAULT_BANNER = {
+    "title": "多宠家庭，\n终于知道每只吃了多少",
+    "subtitle": "AI 识别每只宠物，\n远程记录进食量",
+    "image": "images/home-hero.jpg",
+    "link_url": "/products",
+    "sort_order": 1,
+    "enabled": 1,
+}
+
+
+def ensure_default_banner(db: PgConnection) -> int:
+    """首次建表且无任何轮播记录时插入默认 1 条（幂等）。"""
+    n = db.execute("SELECT COUNT(*) AS n FROM banners").fetchone()["n"]
+    if n:
+        return 0
+    db.execute(
+        """INSERT INTO banners(title, subtitle, image, link_url, sort_order, enabled)
+           VALUES (?, ?, ?, ?, ?, ?)""",
+        (
+            DEFAULT_BANNER["title"], DEFAULT_BANNER["subtitle"], DEFAULT_BANNER["image"],
+            DEFAULT_BANNER["link_url"], DEFAULT_BANNER["sort_order"], DEFAULT_BANNER["enabled"],
+        ),
+    )
+    return 1
+
+
+def ensure_demo_multi_images(db: PgConnection) -> int:
+    """第二步：迁移旧库时给只有 1 张图的商品补 2 张演示多图（幂等、不重复插入）。"""
+    added = 0
+    cur = db.execute(
+        """INSERT INTO product_images(product_id, url, alt, sort_order)
+           SELECT p.id, 'images/detail-cutaway.png', p.name || ' 结构细节图', 2
+           FROM products p
+           WHERE (SELECT COUNT(*) FROM product_images pi WHERE pi.product_id = p.id) < 2"""
+    )
+    added += cur.rowcount or 0
+    cur = db.execute(
+        """INSERT INTO product_images(product_id, url, alt, sort_order)
+           SELECT p.id, 'images/detail-demo.png', p.name || ' 功能演示图', 3
+           FROM products p
+           WHERE (SELECT COUNT(*) FROM product_images pi WHERE pi.product_id = p.id) < 3"""
+    )
+    added += cur.rowcount or 0
+    return added
 
 
 def ensure_migrations(db: PgConnection | None = None) -> None:
@@ -89,6 +163,9 @@ def ensure_migrations(db: PgConnection | None = None) -> None:
         db = get_db()
     for stmt in MIGRATIONS:
         db.execute(stmt)
+    ensure_default_banner(db)
+    if db.execute("SELECT COUNT(*) AS n FROM products").fetchone()["n"]:
+        ensure_demo_multi_images(db)
     db.commit()
 
 
@@ -105,6 +182,8 @@ def init_db(db: PgConnection | None = None) -> None:
     from .seed_data import seed_database
 
     seed_database(db)
+    ensure_default_banner(db)
+    ensure_demo_multi_images(db)
     db.commit()
 
 

@@ -26,7 +26,14 @@ class AdminApiTestCase(unittest.TestCase):
         return resp.get_json()
 
     def register_buyer(self, email="buyer@example.com", password="buyer123"):
-        resp = self.buyer.post("/api/auth/register", json={"name": "测试买家", "email": email, "password": password})
+        # 第二步：注册接入邮箱验证码，演示模式（未配置 SMTP）下 send-code 直接返回 devCode
+        code_resp = self.buyer.post("/api/auth/send-code", json={"email": email, "purpose": "register"})
+        self.assertEqual(code_resp.status_code, 200, code_resp.get_data(as_text=True))
+        code = code_resp.get_json().get("devCode")
+        self.assertTrue(code)
+        resp = self.buyer.post("/api/auth/register", json={
+            "name": "测试买家", "email": email, "password": password, "code": code,
+        })
         self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True))
         return resp.get_json()
 
@@ -534,7 +541,8 @@ class AdminApiTestCase(unittest.TestCase):
         self.assertEqual(len(s["trend7d"]), 7)
         self.assertEqual(sum(d["orders"] for d in s["trend7d"]), 24)
         self.assertEqual(len(stats["latestOrders"]), 5)
-        self.assertEqual(stats["counts"], {"all": 24, "0": 8, "1": 6, "2": 5, "3": 5, "aftersale": 3})
+        # 第二步：counts 新增 unpaid（未付款）tab，演示订单全部已支付故为 0
+        self.assertEqual(stats["counts"], {"all": 24, "0": 8, "1": 6, "2": 5, "3": 5, "unpaid": 0, "aftersale": 3})
 
         ret = self.admin.get("/api/admin/returns").get_json()
         self.assertEqual(ret["counts"], {"all": 3, "待审核": 2, "已通过": 1, "已退款": 0, "已驳回": 0})

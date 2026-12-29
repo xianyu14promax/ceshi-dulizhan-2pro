@@ -39,10 +39,10 @@
         <div id="ordersList">
           {% if orders %}
             {% for o in orders %}
-            <article class="order-card">
+            <article class="order-card{{ ' is-unpaid' if o.unpaid else '' }}" data-order-no="{{ o.order_no }}" data-status="{{ o.status }}" data-pay-status="{{ o.payStatus or '' }}">
               <div class="order-head">
                 <b>订单 {{ o.order_no }}</b>
-                <span class="order-status">{{ o.status }}</span>
+                <span class="order-status{{ ' pending' if o.unpaid else (' cancelled' if o.cancelled else '') }}">{{ o.status }}</span>
                 {% if o.after_sale_status %}<span class="order-status" style="background:#FFF4E5;color:#8A4B12">{{ '售后：已退款' if o.after_sale_status == '已退款' else ('售后：已通过（退款处理中）' if o.after_sale_status == '已通过' else ('售后：已驳回' if o.after_sale_status == '已驳回' else '售后：' ~ o.after_sale_status)) }}</span>{% endif %}
                 <span>{{ o.created_at[:16] if o.created_at else '' }}</span>
               </div>
@@ -51,10 +51,22 @@
                 <li><span>{{ it.name }}{% if it.variant %} · {{ it.variant }}{% endif %} × {{ it.qty }}</span><span>${{ '%.2f'|format(it.line_total) }}</span></li>
                 {% endfor %}
               </ul>
+              <div class="order-money">
+                <span>小计 ${{ '%.2f'|format(o.subtotal) }}</span>
+                {% if o.discount and o.discount > 0 %}<span class="order-discount">优惠 -${{ '%.2f'|format(o.discount) }}{% if o.coupon_code %}（{{ o.coupon_code }}）{% endif %}</span>{% endif %}
+                <span class="order-paid">实付 <b>${{ '%.2f'|format(o.total) }}</b></span>
+              </div>
               <div class="order-foot">
-                <span>{{ o.payment_name }}{% if o.email %} · {{ o.email }}{% endif %}</span>
+                <span>{{ o.payment_name }}{% if o.pay_channel_name and o.pay_channel_name != o.payment_name %} · {{ o.pay_channel_name }}{% endif %}{% if o.email %} · {{ o.email }}{% endif %}</span>
                 <b>${{ '%.2f'|format(o.total) }}</b>
               </div>
+              {% if o.unpaid %}
+              <div class="order-pay-actions">
+                <a class="order-pay-btn" href="{{ url_for('views.cashier', order_no=o.order_no) }}">去支付</a>
+                <button class="order-cancel-btn" type="button" data-order-cancel="{{ o.order_no }}">取消订单</button>
+                <span class="order-pay-tip">订单已预扣库存，请尽快完成支付；取消订单会释放库存。</span>
+              </div>
+              {% endif %}
               <div class="timeline" aria-label="物流进度">
                 {% for name in ['已下单', '已发货', '运输中', '已签收'] %}
                 <div class="tl-step {{ 'done' if loop.index0 <= o.status_index else '' }}">{{ name }}</div>
@@ -85,7 +97,9 @@
             <label for="returnOrder">订单号 <em>*</em></label>
             <select id="returnOrder">
               {% if orders %}
-                {% for o in orders %}<option value="{{ o.order_no }}">{{ o.order_no }}（${{ '%.2f'|format(o.total) }}）</option>{% endfor %}
+                {% for o in orders if not o.unpaid and not o.cancelled %}
+                <option value="{{ o.order_no }}">{{ o.order_no }}（${{ '%.2f'|format(o.total) }} · {{ o.status }}）</option>
+                {% endfor %}
               {% else %}
                 <option value="">暂无订单，请先下单</option>
               {% endif %}
@@ -163,9 +177,10 @@
           <div class="field full">
             <label>常用支付方式</label>
             <div class="pay-pref" role="radiogroup" aria-label="常用支付方式">
-              <label><input type="radio" name="payPref" value="paypal" {{ 'checked' if prefs.pay_pref|default('paypal') == 'paypal' else '' }}> PayPal</label>
-              <label><input type="radio" name="payPref" value="stripe" {{ 'checked' if prefs.pay_pref|default('') == 'stripe' else '' }}> Stripe</label>
-              <label><input type="radio" name="payPref" value="apple" {{ 'checked' if prefs.pay_pref|default('') == 'apple' else '' }}> Apple Pay</label>
+              {% set cur_pay = prefs.pay_pref|default('wechat') if prefs.pay_pref|default('paypal') in ['wechat', 'alipay', 'paypal'] else 'wechat' %}
+              <label><input type="radio" name="payPref" value="wechat" {{ 'checked' if cur_pay == 'wechat' else '' }}> 微信支付</label>
+              <label><input type="radio" name="payPref" value="alipay" {{ 'checked' if cur_pay == 'alipay' else '' }}> 支付宝支付</label>
+              <label><input type="radio" name="payPref" value="paypal" {{ 'checked' if cur_pay == 'paypal' else '' }}> PayPal</label>
             </div>
           </div>
           <div class="actions"><button class="acct-btn" type="submit" id="addressSubmit">保存地址与偏好</button></div>

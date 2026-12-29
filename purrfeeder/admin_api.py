@@ -9,13 +9,25 @@ import json
 import math
 import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 from flask import Blueprint, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .db import get_db
-from .seed_data import COUPONS, PRODUCT_1_VARIANTS, build_products
+from .db import DEFAULT_BANNER, ensure_default_banner, ensure_demo_multi_images, get_db
+from .seed_data import (
+    CATEGORIES,
+    COUPONS,
+    PRODUCT_1_VARIANTS,
+    PRODUCT_IMAGES,
+    build_products,
+    build_reviews,
+)
 from .services import STEP_NAMES, img_url, money, order_public
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+IMAGES_DIR = BASE_DIR / "static" / "images"
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 
 bp = Blueprint("admin_api", __name__, url_prefix="/api/admin")
 
@@ -162,12 +174,20 @@ def compute_stats(conn) -> dict:
         elif ev == "purchase":
             purchase_vids.add(vid)
 
-    orders = conn.execute("SELECT total, status, status_index, created_at FROM orders").fetchall()
+    orders = conn.execute(
+        "SELECT total, status, status_index, created_at, pay_status FROM orders"
+    ).fetchall()
     order_count = len(orders)
-    revenue = money(sum(float(o["total"] or 0) for o in orders if (o["status"] or "") != "已退款"))
+    revenue = money(sum(
+        float(o["total"] or 0) for o in orders
+        if (o["status"] or "") != "已退款" and (o.get("pay_status") or "paid") == "paid"
+    ))
+    # 待发货（已下单）统计只算已支付订单；待付款/已取消不进入待发货
     pending_orders = sum(
         1 for o in orders
-        if (o["status"] or "") != "已退款" and int(o["status_index"] or 0) == 0
+        if (o["status"] or "") != "已退款"
+        and (o.get("pay_status") or "paid") == "paid"
+        and int(o["status_index"] or 0) == 0
     )
     pending_returns = conn.execute(
         "SELECT COUNT(*) AS n FROM returns WHERE status = '待审核'"
@@ -192,7 +212,7 @@ def compute_stats(conn) -> dict:
         trend.append(item)
         trend_index[key] = item
     for o in orders:
-        if (o["status"] or "") == "已退款":
+        if (o["status"] or "") == "已退款" or (o.get("pay_status") or "paid") != "paid":
             continue
         day = (o["created_at"] or "")[:10]
         if day in trend_index:
@@ -271,6 +291,13 @@ def _admin_order(conn, row) -> dict:
         "fulfillmentStatus": o["fulfillment_status"],
         "statusIndex": int(o["status_index"]),
         "refunded": bool(o.get("refunded")),
+        "unpaid": bool(o.get("unpaid")),
+        "cancelled": bool(o.get("cancelled")),
+        "payStatus": o.get("pay_status") or "paid",
+        "payChannel": o.get("pay_channel") or "",
+        "payChannelName": o.get("pay_channel_name") or "",
+        "paidAt": o.get("paid_at") or "",
+        "prepayId": o.get("prepay_id") or "",
         "trackingNo": o.get("tracking_no") or "",
         "shippingCarrier": o.get("shipping_carrier") or "",
         "statusLogs": o["status_logs"],
@@ -289,9 +316,12 @@ def _all_admin_orders(conn) -> list[dict]:
 def _order_counts(all_orders: list[dict]) -> dict:
     counts = {"all": len(all_orders)}
     for i in range(4):
+        # 0=待发货（已下单）… 3=已签收：都只统计已支付且未退款的订单
         counts[str(i)] = sum(
-            1 for o in all_orders if not o["refunded"] and int(o["statusIndex"]) == i
+            1 for o in all_orders
+            if not o["refunded"] and o.get("payStatus", "paid") == "paid" and int(o["statusIndex"]) == i
         )
+    counts["unpaid"] = sum(1 for o in all_orders if o.get("unpaid"))
     counts["aftersale"] = sum(
         1 for o in all_orders if o["afterSaleStatus"] and o["afterSaleStatus"] != "售后已驳回"
     )
@@ -304,7 +334,11 @@ def _filter_orders(all_orders: list[dict], status: str, keyword: str) -> list[di
     out = []
     for o in all_orders:
         if st in ("0", "1", "2", "3"):
-            if o["refunded"] or int(o["statusIndex"]) != int(st):
+            if (o["refunded"] or o.get("payStatus", "paid") != "paid"
+                    or int(o["statusIndex"]) != int(st)):
+                continue
+        elif st == "unpaid":
+            if not o.get("unpaid"):
                 continue
         elif st == "aftersale":
             if not o["afterSaleStatus"] or o["afterSaleStatus"] == "售后已驳回":
@@ -392,6 +426,10 @@ def admin_order_ship(order_no: str):
         return _err("未找到该订单", 404)
     if (row.get("status") or "") == "已退款":
         return _err("已退款订单不可再发货或修改物流单号")
+    if (row.get("status") or "") == "已取消":
+        return _err("订单已取消，不能发货")
+    if (row.get("pay_status") or "paid") != "paid":
+        return _err("买家尚未付款，不能发货", 400, "unpaid")
     idx = int(row.get("status_index") or 0)
     if idx == 0:
         logs = _logs_of(row)
@@ -431,6 +469,10 @@ def admin_order_status(order_no: str):
         return _err("未找到该订单", 404)
     if (row.get("status") or "") == "已退款":
         return _err("已退款订单不可变更履约状态")
+    if (row.get("status") or "") == "已取消":
+        return _err("已取消订单不可变更履约状态")
+    if (row.get("pay_status") or "paid") != "paid":
+        return _err("买家尚未付款，订单不可变更履约状态")
     idx = int(row.get("status_index") or 0)
     if target not in (2, 3) or target != idx + 1:
         return _err("订单状态只能按 已下单 → 已发货 → 运输中 → 已签收 逐级推进")
@@ -565,7 +607,7 @@ def admin_refund_return(return_no: str):
                 "UPDATE product_variants SET stock = stock + ? WHERE product_id = 1 AND label = ?",
                 (qty, it["variant"]),
             )
-    conn.execute("UPDATE orders SET status = '已退款' WHERE id = ?", (row["order_id"],))
+    conn.execute("UPDATE orders SET status = '已退款', pay_status = 'refunded' WHERE id = ?", (row["order_id"],))
     conn.commit()
     row = conn.execute(
         """SELECT r.*, o.order_no, o.email AS order_email FROM returns r
@@ -579,7 +621,20 @@ def admin_refund_return(return_no: str):
 # 商品
 # ---------------------------------------------------------------------------
 
-def _admin_product(row) -> dict:
+def _product_image_urls(conn, row) -> list[str]:
+    urls = [row["img"]]
+    for r in conn.execute(
+        "SELECT url FROM product_images WHERE product_id = ? ORDER BY sort_order ASC, id ASC",
+        (row["id"],),
+    ).fetchall():
+        if r["url"] and r["url"] not in urls:
+            urls.append(r["url"])
+    return urls
+
+
+def _admin_product(row, images: list[str] | None = None) -> dict:
+    if images is None:
+        images = [row["img"]]
     return {
         "id": row["id"],
         "name": row["name"],
@@ -589,6 +644,12 @@ def _admin_product(row) -> dict:
         "stock": int(row["stock"] or 0),
         "onShelf": bool(row.get("on_shelf", 1)),
         "img": img_url(row["img"]),
+        "imgRaw": row["img"],
+        "images": [{"url": u, "imgUrl": img_url(u)} for u in images],
+        "description": row.get("description") or "",
+        "tag": row.get("tag") or "",
+        "badge": row.get("badge") or "",
+        "hotSort": int(row.get("hot_sort") or 0),
         "sales": int(row.get("sales") or 0),
         "isFeatured": bool(row.get("is_featured") or 0),
     }
@@ -609,7 +670,15 @@ def admin_products():
         return err
     conn = get_db()
     rows = conn.execute("SELECT * FROM products ORDER BY id ASC").fetchall()
-    return jsonify({"ok": True, "list": [_admin_product(r) for r in rows]})
+    imgs_map: dict[int, list[str]] = {}
+    for r in rows:
+        imgs_map[r["id"]] = [r["img"]]
+    for ir in conn.execute("SELECT product_id, url FROM product_images ORDER BY sort_order ASC, id ASC").fetchall():
+        lst = imgs_map.setdefault(ir["product_id"], [])
+        if ir["url"] and ir["url"] not in lst:
+            lst.append(ir["url"])
+    cats = [{"slug": c["slug"], "name": c["name"], "nameEn": c["name_en"], "sortOrder": int(c["sort_order"] or 0)} for c in conn.execute("SELECT * FROM categories ORDER BY sort_order ASC, slug ASC").fetchall()]
+    return jsonify({"ok": True, "list": [_admin_product(r, imgs_map.get(r["id"], [r["img"]])) for r in rows], "categories": cats})
 
 
 @bp.put("/products/<int:product_id>")
@@ -655,23 +724,87 @@ def admin_save_product(product_id: int):
     stock = int(stock_f)
     if stock > 999999:
         return _err("库存数量过大")
+    category = str(data.get("category") if data.get("category") is not None else row["category"]).strip()
+    if category != row["category"]:
+        if not conn.execute("SELECT 1 FROM categories WHERE slug = ?", (category,)).fetchone():
+            return _err("所选品类不存在，请刷新后重试")
+    description = str(data.get("description") if data.get("description") is not None else (row.get("description") or "")).strip()
+    if len(description) > 2000:
+        return _err("商品描述不能超过 2000 字")
+    tag = str(data.get("tag") if data.get("tag") is not None else (row.get("tag") or "")).strip()
+    badge = str(data.get("badge") if data.get("badge") is not None else (row.get("badge") or "")).strip()
+    if len(tag) > 60 or len(badge) > 60:
+        return _err("标签/角标不能超过 60 个字")
+
+    images = None
+    if "images" in data:
+        raw_images = data.get("images")
+        if not isinstance(raw_images, list):
+            return _err("商品图片列表格式不正确")
+        images = []
+        for item in raw_images:
+            url = item.get("url") if isinstance(item, dict) else item
+            url = str(url or "").strip()
+            if url and url not in images:
+                images.append(url)
+        if not images:
+            return _err("至少保留一张商品图片")
+        if len(images) > 12:
+            return _err("单个商品最多保存 12 张图片")
+
     on_raw = data.get("onShelf", row.get("on_shelf", 1))
     on_shelf = 1 if on_raw in (True, 1, "1", "true", "on") else 0
+    prev_featured = 1 if int(row.get("is_featured") or 0) else 0
     if "isFeatured" in data:
         feat_raw = data.get("isFeatured")
         is_featured = 1 if feat_raw in (True, 1, "1", "true", "on") else 0
     else:
-        is_featured = 1 if int(row.get("is_featured") or 0) else 0
+        is_featured = prev_featured
+    hot_sort = int(row.get("hot_sort") or 0)
+    if "hotSort" in data:
+        try:
+            hot_sort = int(data.get("hotSort") or 0)
+        except (TypeError, ValueError):
+            return _err("热销排序号必须为整数")
+    if is_featured and not prev_featured:
+        n_feat = conn.execute(
+            "SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND id != ?", (product_id,)
+        ).fetchone()["n"]
+        if n_feat >= 8:
+            return _err("首页最多展示 8 个热销商品，请先在「轮播与热销」中移除其他商品")
+        if "hotSort" not in data or not hot_sort:
+            max_sort = conn.execute(
+                "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND id != ?",
+                (product_id,),
+            ).fetchone()["m"]
+            hot_sort = int(max_sort) + 1
+    if not is_featured:
+        hot_sort = 0
 
-    conn.execute(
-        "UPDATE products SET name = ?, price = ?, origin_price = ?, stock = ?, on_shelf = ?, is_featured = ? WHERE id = ?",
-        (name, price, origin, stock, on_shelf, is_featured, product_id),
-    )
-    if product_id == 1:
-        conn.execute("UPDATE product_variants SET stock = ? WHERE product_id = 1", (stock,))
-    conn.commit()
+    new_img = images[0] if images else None
+    try:
+        with conn:
+            conn.execute(
+                """UPDATE products SET name = ?, price = ?, origin_price = ?, stock = ?, on_shelf = ?,
+                          is_featured = ?, category = ?, description = ?, tag = ?, badge = ?,
+                          hot_sort = ?, img = COALESCE(?, img) WHERE id = ?""",
+                (name, price, origin, stock, on_shelf, is_featured, category, description, tag,
+                 badge, hot_sort, new_img, product_id),
+            )
+            if product_id == 1:
+                conn.execute("UPDATE product_variants SET stock = ? WHERE product_id = 1", (stock,))
+            if images is not None:
+                conn.execute("DELETE FROM product_images WHERE product_id = ?", (product_id,))
+                for idx, url in enumerate(images, start=1):
+                    conn.execute(
+                        "INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, ?)",
+                        (product_id, url, name, idx),
+                    )
+    except Exception:
+        conn.rollback()
+        raise
     row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
-    return jsonify({"ok": True, "product": _admin_product(row)})
+    return jsonify({"ok": True, "product": _admin_product(row, _product_image_urls(conn, row))})
 
 
 @bp.post("/products/<int:product_id>/toggle")
@@ -1122,6 +1255,594 @@ def admin_remove_subscriber(email: str):
 
 
 # ---------------------------------------------------------------------------
+# 第二步：首页轮播图管理
+# ---------------------------------------------------------------------------
+
+def _image_options() -> list[str]:
+    try:
+        return sorted(
+            p.name for p in IMAGES_DIR.iterdir()
+            if p.is_file() and p.suffix.lower() in IMAGE_EXTS
+        )
+    except OSError:
+        return []
+
+
+def _valid_banner_link(url: str) -> bool:
+    return url.startswith("/") and not url.startswith("//") or url.startswith("http://") or url.startswith("https://")
+
+
+def _admin_banner(row) -> dict:
+    return {
+        "id": row["id"],
+        "title": row.get("title") or "",
+        "subtitle": row.get("subtitle") or "",
+        "image": row.get("image") or "",
+        "imgUrl": img_url(row.get("image") or ""),
+        "linkUrl": row.get("link_url") or "",
+        "sortOrder": int(row.get("sort_order") or 0),
+        "enabled": bool(row.get("enabled", 1)),
+        "createdAt": row.get("created_at") or "",
+    }
+
+
+def _banner_list(conn) -> list[dict]:
+    rows = conn.execute("SELECT * FROM banners ORDER BY sort_order ASC, id ASC").fetchall()
+    return [_admin_banner(r) for r in rows]
+
+
+@bp.get("/banners")
+def admin_banners():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    return jsonify({"ok": True, "list": _banner_list(conn), "imageOptions": _image_options()})
+
+
+def _validate_banner(data: dict, conn, existing=None):
+    def pick(key, col, default=""):
+        if key in data and data[key] is not None:
+            return data[key]
+        if existing is not None:
+            return existing[col]
+        return default
+
+    title = str(pick("title", "title", "")).strip()
+    subtitle = str(pick("subtitle", "subtitle", "")).strip()
+    image = str(pick("image", "image", "")).strip()
+    if "linkUrl" in data:
+        link_url = str(data.get("linkUrl") or "").strip()
+    elif "link_url" in data:
+        link_url = str(data.get("link_url") or "").strip()
+    elif existing is not None:
+        link_url = str(existing.get("link_url") or "/products").strip()
+    else:
+        link_url = "/products"
+    if not image:
+        return None, _err("请填写轮播图图片地址")
+    if len(image) > 300:
+        return None, _err("图片地址不能超过 300 个字符")
+    if len(title) > 120:
+        return None, _err("标题不能超过 120 个字")
+    if len(subtitle) > 200:
+        return None, _err("副标题不能超过 200 个字")
+    if not link_url:
+        link_url = "/products"
+    if len(link_url) > 500:
+        return None, _err("跳转链接不能超过 500 个字符")
+    if not _valid_banner_link(link_url):
+        return None, _err("跳转链接仅支持站内路径（以 / 开头）或 http(s) 链接")
+    sort_raw = data.get("sortOrder", data.get("sort_order")) if existing is not None else data.get("sortOrder", data.get("sort_order"))
+    if sort_raw in (None, ""):
+        if existing is not None:
+            sort_order = int(existing.get("sort_order") or 0)
+        else:
+            max_sort = conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM banners").fetchone()["m"]
+            sort_order = int(max_sort) + 1
+    else:
+        try:
+            sort_order = int(sort_raw)
+        except (TypeError, ValueError):
+            return None, _err("排序号必须为整数")
+    if "enabled" in data:
+        enabled = 1 if data.get("enabled") in (True, 1, "1", "true", "on") else 0
+    elif existing is not None:
+        enabled = 1 if existing.get("enabled", 1) else 0
+    else:
+        enabled = 1
+    return {
+        "title": title, "subtitle": subtitle, "image": image,
+        "link_url": link_url, "sort_order": sort_order, "enabled": enabled,
+    }, None
+
+
+@bp.post("/banners")
+def admin_banner_create():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    vals, verr = _validate_banner(_payload(), conn)
+    if verr:
+        return verr
+    row = conn.execute(
+        """INSERT INTO banners(title, subtitle, image, link_url, sort_order, enabled)
+           VALUES (?, ?, ?, ?, ?, ?) RETURNING *""",
+        (vals["title"], vals["subtitle"], vals["image"], vals["link_url"], vals["sort_order"], vals["enabled"]),
+    ).fetchone()
+    conn.commit()
+    return jsonify({"ok": True, "banner": _admin_banner(row)}), 201
+
+
+@bp.put("/banners/<int:bid>")
+def admin_banner_update(bid: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    existing = conn.execute("SELECT * FROM banners WHERE id = ?", (bid,)).fetchone()
+    if not existing:
+        return _err("未找到该轮播图", 404)
+    vals, verr = _validate_banner(_payload(), conn, existing)
+    if verr:
+        return verr
+    row = conn.execute(
+        """UPDATE banners SET title = ?, subtitle = ?, image = ?, link_url = ?, sort_order = ?, enabled = ?
+           WHERE id = ? RETURNING *""",
+        (vals["title"], vals["subtitle"], vals["image"], vals["link_url"], vals["sort_order"], vals["enabled"], bid),
+    ).fetchone()
+    conn.commit()
+    return jsonify({"ok": True, "banner": _admin_banner(row)})
+
+
+@bp.delete("/banners/<int:bid>")
+def admin_banner_delete(bid: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT id FROM banners WHERE id = ?", (bid,)).fetchone()
+    if not row:
+        return _err("未找到该轮播图", 404)
+    conn.execute("DELETE FROM banners WHERE id = ?", (bid,))
+    conn.commit()
+    return jsonify({"ok": True, "deleted": bid, "list": _banner_list(conn)})
+
+
+def _normalize_banner_sort(conn) -> None:
+    rows = conn.execute("SELECT id FROM banners ORDER BY sort_order ASC, id ASC").fetchall()
+    for idx, r in enumerate(rows, start=1):
+        conn.execute("UPDATE banners SET sort_order = ? WHERE id = ?", (idx, r["id"]))
+
+
+@bp.post("/banners/reorder")
+def admin_banners_reorder():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = request.get_json(silent=True)
+    if isinstance(data, dict):
+        raw_ids = data.get("ids") or data.get("order") or []
+    elif isinstance(data, list):
+        raw_ids = data
+    else:
+        raw_ids = []
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return _err("缺少排好序的轮播图 id 数组")
+    conn = get_db()
+    existing_ids = {r["id"] for r in conn.execute("SELECT id FROM banners").fetchall()}
+    ordered = []
+    for v in raw_ids:
+        try:
+            bid = int(v)
+        except (TypeError, ValueError):
+            continue
+        if bid in existing_ids and bid not in ordered:
+            ordered.append(bid)
+    with conn:
+        for idx, bid in enumerate(ordered, start=1):
+            conn.execute("UPDATE banners SET sort_order = ? WHERE id = ?", (idx, bid))
+        _normalize_banner_sort(conn)
+    return jsonify({"ok": True, "list": _banner_list(conn)})
+
+
+# ---------------------------------------------------------------------------
+# 第二步：热门产品（首页热销）管理
+# ---------------------------------------------------------------------------
+
+@bp.get("/hot-products")
+def admin_hot_products():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    featured_rows = conn.execute(
+        "SELECT * FROM products WHERE is_featured = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
+    ).fetchall()
+    avail_rows = conn.execute(
+        "SELECT * FROM products WHERE is_featured = 0 AND on_shelf = 1 ORDER BY sales DESC, id ASC"
+    ).fetchall()
+    return jsonify({
+        "ok": True,
+        "max": 8,
+        "list": [_admin_product(r, _product_image_urls(conn, r)) for r in featured_rows],
+        "available": [_admin_product(r, _product_image_urls(conn, r)) for r in avail_rows],
+    })
+
+
+@bp.post("/products/<int:product_id>/feature")
+def admin_product_feature(product_id: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = _payload()
+    conn = get_db()
+    row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+    if not row:
+        return _err("未找到该商品", 404)
+    if "featured" in data:
+        want = data.get("featured") in (True, 1, "1", "true", "on")
+    elif "isFeatured" in data:
+        want = data.get("isFeatured") in (True, 1, "1", "true", "on")
+    else:
+        want = not bool(row.get("is_featured"))
+    hot_sort = int(row.get("hot_sort") or 0)
+    if want:
+        if not row.get("is_featured"):
+            n_feat = conn.execute(
+                "SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND id != ?", (product_id,)
+            ).fetchone()["n"]
+            if n_feat >= 8:
+                return _err("首页最多展示 8 个热销商品，请先移除其他商品")
+            if data.get("hotSort") not in (None, ""):
+                try:
+                    hot_sort = int(data.get("hotSort"))
+                except (TypeError, ValueError):
+                    return _err("热销排序号必须为整数")
+            else:
+                max_sort = conn.execute(
+                    "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND id != ?",
+                    (product_id,),
+                ).fetchone()["m"]
+                hot_sort = int(max_sort) + 1
+        elif data.get("hotSort") not in (None, ""):
+            try:
+                hot_sort = int(data.get("hotSort"))
+            except (TypeError, ValueError):
+                return _err("热销排序号必须为整数")
+        conn.execute("UPDATE products SET is_featured = 1, hot_sort = ? WHERE id = ?", (hot_sort, product_id))
+    else:
+        conn.execute("UPDATE products SET is_featured = 0, hot_sort = 0 WHERE id = ?", (product_id,))
+    conn.commit()
+    row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+    return jsonify({"ok": True, "product": _admin_product(row, _product_image_urls(conn, row))})
+
+
+def _featured_ordered(conn):
+    return conn.execute(
+        "SELECT * FROM products WHERE is_featured = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
+    ).fetchall()
+
+
+def _assign_hot_sort(conn, ids: list[int]) -> None:
+    for idx, pid in enumerate(ids, start=1):
+        conn.execute("UPDATE products SET hot_sort = ? WHERE id = ? AND is_featured = 1", (idx, pid))
+
+
+@bp.post("/products/<int:product_id>/hot-sort")
+def admin_product_hot_sort(product_id: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = _payload()
+    conn = get_db()
+    row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+    if not row:
+        return _err("未找到该商品", 404)
+    if not row.get("is_featured"):
+        return _err("该商品当前不在热销列表中")
+    move = str(data.get("move") or "").strip().lower()
+    if move in ("up", "down"):
+        ordered = [r["id"] for r in _featured_ordered(conn)]
+        idx = ordered.index(product_id)
+        swap = idx - 1 if move == "up" else idx + 1
+        if 0 <= swap < len(ordered):
+            ordered[idx], ordered[swap] = ordered[swap], ordered[idx]
+        with conn:
+            _assign_hot_sort(conn, ordered)
+    else:
+        try:
+            hot_sort = int(data.get("hotSort"))
+        except (TypeError, ValueError):
+            return _err("热销排序号必须为整数")
+        if hot_sort < 0 or hot_sort > 9999:
+            return _err("热销排序号需在 0–9999 之间")
+        conn.execute("UPDATE products SET hot_sort = ? WHERE id = ?", (hot_sort, product_id))
+        conn.commit()
+    ordered_rows = _featured_ordered(conn)
+    return jsonify({"ok": True, "list": [_admin_product(r, _product_image_urls(conn, r)) for r in ordered_rows]})
+
+
+# ---------------------------------------------------------------------------
+# 第二步：多品类管理
+# ---------------------------------------------------------------------------
+
+CATEGORY_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+
+
+def _admin_category(row) -> dict:
+    return {
+        "slug": row["slug"],
+        "name": row["name"],
+        "nameEn": row.get("name_en") or "",
+        "sortOrder": int(row.get("sort_order") or 0),
+        "productCount": int(row.get("product_count") or 0),
+    }
+
+
+def _category_list(conn) -> list[dict]:
+    rows = conn.execute(
+        """SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category = c.slug) AS product_count
+           FROM categories c ORDER BY c.sort_order ASC, c.slug ASC"""
+    ).fetchall()
+    return [_admin_category(r) for r in rows]
+
+
+@bp.get("/categories")
+def admin_categories():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    return jsonify({"ok": True, "list": _category_list(get_db())})
+
+
+@bp.post("/categories")
+def admin_category_create():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = _payload()
+    conn = get_db()
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return _err("请填写品类名称")
+    if len(name) > 60:
+        return _err("品类名称不能超过 60 个字")
+    name_en = str(data.get("nameEn") if data.get("nameEn") is not None else data.get("name_en") or "").strip()
+    if len(name_en) > 80:
+        return _err("英文名称不能超过 80 个字")
+    slug = str(data.get("slug") or "").strip().lower()
+    if not slug:
+        base = re.sub(r"[^a-z0-9]+", "-", name_en.lower()).strip("-")
+        if not base:
+            base = "cat-" + str(int(datetime.now().timestamp()))
+        slug = base
+        n = 1
+        while conn.execute("SELECT 1 FROM categories WHERE slug = ?", (slug,)).fetchone():
+            n += 1
+            slug = f"{base}-{n}"
+    if len(slug) > 50 or not CATEGORY_SLUG_RE.fullmatch(slug):
+        return _err("品类标识只能使用小写字母、数字与连字符（如 cat-dog-treats）")
+    if conn.execute("SELECT 1 FROM categories WHERE slug = ?", (slug,)).fetchone():
+        return _err(f"品类标识「{slug}」已存在，请换一个", 409)
+    try:
+        sort_order = int(data.get("sortOrder") if data.get("sortOrder") not in (None, "") else data.get("sort_order"))
+    except (TypeError, ValueError):
+        sort_order = int(conn.execute("SELECT COALESCE(MAX(sort_order), 0) AS m FROM categories").fetchone()["m"]) + 1
+    if sort_order is None:
+        sort_order = 0
+    conn.execute(
+        "INSERT INTO categories(slug, name, name_en, sort_order) VALUES (?, ?, ?, ?)",
+        (slug, name, name_en or name, sort_order),
+    )
+    conn.commit()
+    row = conn.execute(
+        """SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category = c.slug) AS product_count
+           FROM categories c WHERE c.slug = ?""",
+        (slug,),
+    ).fetchone()
+    return jsonify({"ok": True, "category": _admin_category(row), "list": _category_list(conn)}), 201
+
+
+@bp.put("/categories/<string:slug>")
+def admin_category_update(slug: str):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT * FROM categories WHERE slug = ?", (slug,)).fetchone()
+    if not row:
+        return _err("未找到该品类", 404)
+    data = _payload()
+    name = str(data.get("name") if data.get("name") is not None else row["name"]).strip()
+    if not name:
+        return _err("请填写品类名称")
+    if len(name) > 60:
+        return _err("品类名称不能超过 60 个字")
+    name_en = str(
+        data.get("nameEn") if data.get("nameEn") is not None
+        else (data.get("name_en") if data.get("name_en") is not None else (row.get("name_en") or ""))
+    ).strip()
+    sort_raw = data.get("sortOrder", data.get("sort_order"))
+    if sort_raw in (None, ""):
+        sort_order = int(row.get("sort_order") or 0)
+    else:
+        try:
+            sort_order = int(sort_raw)
+        except (TypeError, ValueError):
+            return _err("排序号必须为整数")
+    conn.execute(
+        "UPDATE categories SET name = ?, name_en = ?, sort_order = ? WHERE slug = ?",
+        (name, name_en or name, sort_order, slug),
+    )
+    conn.commit()
+    row = conn.execute(
+        """SELECT c.*, (SELECT COUNT(*) FROM products p WHERE p.category = c.slug) AS product_count
+           FROM categories c WHERE c.slug = ?""",
+        (slug,),
+    ).fetchone()
+    return jsonify({"ok": True, "category": _admin_category(row), "list": _category_list(conn)})
+
+
+@bp.delete("/categories/<string:slug>")
+def admin_category_delete(slug: str):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT * FROM categories WHERE slug = ?", (slug,)).fetchone()
+    if not row:
+        return _err("未找到该品类", 404)
+    count = conn.execute(
+        "SELECT COUNT(*) AS n FROM products WHERE category = ?", (slug,)
+    ).fetchone()["n"]
+    if count > 0:
+        return _err(f"该品类下还有 {count} 件商品，请先修改商品所属品类")
+    conn.execute("DELETE FROM categories WHERE slug = ?", (slug,))
+    conn.commit()
+    return jsonify({"ok": True, "deleted": slug, "list": _category_list(conn)})
+
+
+# ---------------------------------------------------------------------------
+# 第二步：商品评论管理
+# ---------------------------------------------------------------------------
+
+def _admin_review(row) -> dict:
+    return {
+        "id": row["id"],
+        "productId": row["product_id"],
+        "productName": row.get("product_name") or "",
+        "productImg": img_url(row.get("product_img") or ""),
+        "author": row["author"],
+        "avatar": row.get("avatar") or "",
+        "location": row.get("location") or "",
+        "rating": float(row.get("rating") or 0),
+        "text": row["text"],
+        "variantLabel": row.get("variant_label") or "",
+        "isFeatured": bool(row.get("is_featured") or 0),
+        "status": row.get("status") or "visible",
+        "createdAt": row.get("created_at") or "",
+    }
+
+
+def _review_select(conn, rid: int):
+    return conn.execute(
+        """SELECT r.*, p.name AS product_name, p.img AS product_img
+           FROM reviews r JOIN products p ON p.id = r.product_id WHERE r.id = ?""",
+        (rid,),
+    ).fetchone()
+
+
+@bp.get("/reviews")
+def admin_reviews():
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    where = ["1=1"]
+    params: list = []
+    product_id = (request.args.get("product_id") or "").strip()
+    if product_id:
+        try:
+            pid = int(product_id)
+        except ValueError:
+            return _err("商品筛选参数无效")
+        where.append("r.product_id = ?")
+        params.append(pid)
+    flag = (request.args.get("flag") or "all").strip().lower()
+    if flag == "featured":
+        where.append("r.is_featured = 1")
+    elif flag == "visible":
+        where.append("r.status = 'visible'")
+    elif flag == "hidden":
+        where.append("r.status = 'hidden'")
+    keyword = (request.args.get("keyword") or "").strip()
+    if keyword:
+        like = f"%{keyword}%"
+        where.append("(r.author ILIKE ? OR r.text ILIKE ? OR p.name ILIKE ?)")
+        params.extend([like, like, like])
+    rows = conn.execute(
+        f"""SELECT r.*, p.name AS product_name, p.img AS product_img
+            FROM reviews r JOIN products p ON p.id = r.product_id
+            WHERE {' AND '.join(where)} ORDER BY r.id DESC""",
+        params,
+    ).fetchall()
+    products = [
+        {"id": r["id"], "name": r["name"]}
+        for r in conn.execute("SELECT id, name FROM products ORDER BY id ASC").fetchall()
+    ]
+    counts = conn.execute(
+        """SELECT COUNT(*) AS total,
+                  SUM(CASE WHEN is_featured = 1 THEN 1 ELSE 0 END) AS featured,
+                  SUM(CASE WHEN status = 'hidden' THEN 1 ELSE 0 END) AS hidden
+           FROM reviews"""
+    ).fetchone()
+    return jsonify({
+        "ok": True,
+        "list": [_admin_review(r) for r in rows],
+        "total": len(rows),
+        "products": products,
+        "counts": {
+            "total": int(counts["total"] or 0),
+            "featured": int(counts["featured"] or 0),
+            "hidden": int(counts["hidden"] or 0),
+        },
+    })
+
+
+@bp.post("/reviews/<int:rid>/feature")
+def admin_review_feature(rid: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT * FROM reviews WHERE id = ?", (rid,)).fetchone()
+    if not row:
+        return _err("未找到该评论", 404)
+    data = _payload()
+    if "isFeatured" in data or "featured" in data:
+        raw = data.get("isFeatured", data.get("featured"))
+        new_val = 1 if raw in (True, 1, "1", "true", "on") else 0
+    else:
+        new_val = 0 if int(row.get("is_featured") or 0) else 1
+    conn.execute("UPDATE reviews SET is_featured = ? WHERE id = ?", (new_val, rid))
+    conn.commit()
+    return jsonify({"ok": True, "review": _admin_review(_review_select(conn, rid))})
+
+
+@bp.post("/reviews/<int:rid>/status")
+def admin_review_status(rid: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT * FROM reviews WHERE id = ?", (rid,)).fetchone()
+    if not row:
+        return _err("未找到该评论", 404)
+    status = str(_payload().get("status") or "").strip().lower()
+    if status not in ("visible", "hidden"):
+        status = "hidden" if (row.get("status") or "visible") == "visible" else "visible"
+    conn.execute("UPDATE reviews SET status = ? WHERE id = ?", (status, rid))
+    conn.commit()
+    return jsonify({"ok": True, "review": _admin_review(_review_select(conn, rid))})
+
+
+@bp.delete("/reviews/<int:rid>")
+def admin_review_delete(rid: int):
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT id FROM reviews WHERE id = ?", (rid,)).fetchone()
+    if not row:
+        return _err("未找到该评论", 404)
+    conn.execute("DELETE FROM reviews WHERE id = ?", (rid,))
+    conn.commit()
+    return jsonify({"ok": True, "deleted": rid})
+
+
+# ---------------------------------------------------------------------------
 # 演示工具：生成演示数据 / 重置业务数据
 # ---------------------------------------------------------------------------
 
@@ -1221,14 +1942,16 @@ def seed_demo_data(conn) -> dict:
             """INSERT INTO orders
                (order_no, user_id, session_key, email, name, phone, country, state, city, zip, address,
                 payment_method, payment_name, subtotal, discount, shipping, total, coupon_code,
-                status, status_index, tracking_no, shipping_carrier, status_logs_json, created_at)
-               VALUES (?, NULL, '', ?, ?, ?, '美国', 'California', 'San Jose', '95112', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)
+                status, status_index, tracking_no, shipping_carrier, status_logs_json, created_at,
+                pay_status, pay_channel, paid_at)
+               VALUES (?, NULL, '', ?, ?, ?, '美国', 'California', 'San Jose', '95112', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?,
+                       'paid', ?, ?)
                RETURNING id""",
             (
                 order_no, email, name, f"+1 555 010 {(1000 + i * 7) % 10000:04d}",
                 f"{100 + i} Demo Street", pay_m, pay_n, subtotal, discount, total,
                 coupon, status_name, idx, tracking, carrier,
-                json.dumps(logs, ensure_ascii=False), ts,
+                json.dumps(logs, ensure_ascii=False), ts, pay_m, ts,
             ),
         )
         order_id = cur.fetchone()["id"]
@@ -1292,20 +2015,27 @@ def seed_demo_data(conn) -> dict:
 
 
 def reset_business_data(conn) -> None:
-    """Clear business data and restore catalogue/coupon defaults; keep users & passwords."""
+    """清空业务数据并恢复商品/优惠码/评论/轮播默认值；保留用户账号、订阅与管理员登录态。"""
     conn.execute(
-        "TRUNCATE TABLE order_items, returns, orders, cart_items, carts, events RESTART IDENTITY"
+        "TRUNCATE TABLE order_items, returns, orders, cart_items, carts, events, verification_codes RESTART IDENTITY"
     )
     default_variants = _default_variant_stock()
-    for p in build_products():
+    seed_products = build_products()
+    seed_categories = list(CATEGORIES)
+    seed_slugs = [c[0] for c in seed_categories]
+
+    # 1) 商品恢复初始值（含分类、图片、描述、标签、上下架、热门标记）
+    for p in seed_products:
         conn.execute(
-            """UPDATE products SET name = ?, price = ?, origin_price = ?, stock = ?, sales = ?,
+            """UPDATE products SET category = ?, name = ?, price = ?, origin_price = ?, img = ?,
+                      description = ?, tag = ?, badge = ?, stock = ?, sales = ?,
                       newest = ?, on_shelf = 1, hot_sort = 0, is_featured = ?, is_addon = ? WHERE id = ?""",
-            (p["name"], p["price"], p["origin_price"], p["stock"], p["sales"], p["newest"],
+            (p["category"], p["name"], p["price"], p["origin_price"], p["img"],
+             p["description"], p["tag"], p["badge"], p["stock"], p["sales"], p["newest"],
              p["is_featured"], p["is_addon"], p["id"]),
         )
         if p["id"] == 1:
-            for color, size, label, sku, vprice, vstock, is_default in PRODUCT_1_VARIANTS:
+            for _color, _size, label, _sku, vprice, vstock, _is_default in PRODUCT_1_VARIANTS:
                 conn.execute(
                     """UPDATE product_variants SET price = ?, stock = ?
                        WHERE product_id = 1 AND label = ?""",
@@ -1315,6 +2045,48 @@ def reset_business_data(conn) -> None:
             conn.execute(
                 "UPDATE product_variants SET stock = ? WHERE product_id = ?", (p["stock"], p["id"])
             )
+
+    # 2) 品类恢复初始 3 个，删除演示中新增的空品类（此时商品已改回初始分类）
+    for slug, name, name_en, sort_order in seed_categories:
+        conn.execute(
+            """INSERT INTO categories(slug, name, name_en, sort_order) VALUES (?, ?, ?, ?)
+               ON CONFLICT(slug) DO UPDATE SET name = excluded.name, name_en = excluded.name_en,
+                                               sort_order = excluded.sort_order""",
+            (slug, name, name_en, sort_order),
+        )
+    for row in conn.execute("SELECT slug FROM categories").fetchall():
+        if row["slug"] not in seed_slugs:
+            conn.execute("DELETE FROM categories WHERE slug = ?", (row["slug"],))
+
+    # 3) 商品多图恢复初始种子（商品 1 三张演示图 + 其余商品主图，再补两张演示细节图）
+    conn.execute("DELETE FROM product_images")
+    for pid, url, alt, sort_order in PRODUCT_IMAGES:
+        conn.execute(
+            "INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, ?)",
+            (pid, url, alt, sort_order),
+        )
+    for p in seed_products:
+        if p["id"] != 1:
+            conn.execute(
+                "INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, 1)",
+                (p["id"], p["img"], p["name"]),
+            )
+    ensure_demo_multi_images(conn)
+
+    # 4) 评论恢复初始 59 条种子评论（清掉演示中买家发表的测试评论）
+    conn.execute("DELETE FROM reviews")
+    conn.executemany(
+        """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        build_reviews(),
+    )
+    conn.execute("SELECT setval(pg_get_serial_sequence('reviews', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM reviews), 1))")
+
+    # 5) 轮播恢复默认 1 条启用（home-hero.jpg）
+    conn.execute("DELETE FROM banners")
+    ensure_default_banner(conn)
+
+    # 6) 优惠码恢复初始 2 条
     conn.execute("DELETE FROM coupons")
     for code, ctype, value, label, min_subtotal, active, max_uses, used_count in COUPONS:
         conn.execute(

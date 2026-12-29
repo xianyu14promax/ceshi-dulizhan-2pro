@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+{% block content %}
+<main class="container cashier-page" id="cashierPage">
+  <h1 class="section-title">模拟收银台</h1>
+
+  {% if cashier_error %}
+  <div class="card cashier-card">
+    <div class="cashier-result err" id="cashierErrorBox">
+      <div class="cashier-icon">!</div>
+      <h3>无法打开收银台</h3>
+      <p id="cashierError">{{ cashier_error }}</p>
+      <a class="btn-primary" href="{{ url_for('views.account') }}#orders">查看我的订单</a>
+    </div>
+  </div>
+  {% else %}
+  <div class="cashier-grid">
+    <section class="card cashier-card" id="cashierCard"
+             data-order-no="{{ order.order_no }}"
+             data-total="{{ '%.2f'|format(order.total) }}"
+             data-channel="{{ order.pay_channel if order.pay_channel in ['wechat', 'alipay'] else 'wechat' }}">
+      <div class="cashier-head">
+        <div>
+          <div class="cashier-no">订单号 <span id="cashierOrderNo">{{ order.order_no }}</span></div>
+          <div class="cashier-items">
+            {% for it in order['items'] %}
+            <span>{{ it.name }}{% if it.variant %}（{{ it.variant }}）{% endif %} × {{ it.qty }}</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="cashier-amount">
+          <small>应付金额</small>
+          <strong id="cashierAmount">${{ '%.2f'|format(order.total) }}</strong>
+        </div>
+      </div>
+
+      {% if order.unpaid %}
+      <div class="cashier-main" id="cashierMain">
+        <div class="cashier-channels" id="cashierChannels" role="radiogroup" aria-label="支付渠道">
+          <button type="button" class="cashier-channel" data-channel="wechat" role="radio">微信支付</button>
+          <button type="button" class="cashier-channel" data-channel="alipay" role="radio">支付宝支付</button>
+        </div>
+
+        <div class="cashier-qr-wrap">
+          <canvas id="cashierQr" width="250" height="250" aria-label="模拟支付二维码"></canvas>
+          <div class="cashier-qr-note">演示环境模拟二维码（非真实扣款）</div>
+        </div>
+
+        <div class="cashier-prepay" id="cashierPrepay">正在创建预支付订单…</div>
+        <div class="cashier-actions">
+          <button type="button" class="cashier-pay-btn" id="cashierPayBtn" disabled>我已完成支付（模拟扫码成功）</button>
+          <button type="button" class="cashier-cancel-btn" id="cashierCancelBtn">取消订单</button>
+        </div>
+        <div class="cashier-status" id="cashierStatus" role="status" aria-live="polite"></div>
+      </div>
+
+      <div class="cashier-result paid" id="cashierPaidBox" hidden>
+        <div class="cashier-icon">✓</div>
+        <h3>支付成功</h3>
+        <p>订单已支付成功，商家将尽快为你发货。</p>
+        <a class="btn-primary" href="{{ url_for('views.account') }}#orders" id="cashierPaidLink">查看我的订单</a>
+      </div>
+      <div class="cashier-result cancelled" id="cashierCancelledBox" hidden>
+        <div class="cashier-icon">×</div>
+        <h3>订单已取消</h3>
+        <p>该订单已取消，预扣库存已释放。</p>
+        <a class="btn-primary" href="{{ url_for('views.products') }}">重新选购</a>
+      </div>
+      {% else %}
+      <div class="cashier-result {{ 'cancelled' if order.cancelled else 'paid' }}">
+        <div class="cashier-icon">{{ '×' if order.cancelled else '✓' }}</div>
+        <h3>{{ order.status }}</h3>
+        <p>
+          {% if order.cancelled %}该订单已取消，预扣库存已释放。
+          {% elif order.refunded %}该订单已退款完成。
+          {% else %}该订单已完成支付（{{ order.pay_channel_name or '模拟支付' }}）。{% endif %}
+        </p>
+        <a class="btn-primary" href="{{ url_for('views.account') }}#orders">查看我的订单</a>
+      </div>
+      {% endif %}
+    </section>
+
+    <aside class="card cashier-side">
+      <h3>演示说明</h3>
+      <p>本页完整模拟微信支付 / 支付宝支付接入链路：</p>
+      <ol>
+        <li>调用 <code>POST /api/pay/prepay</code> 生成预支付单号与模拟二维码；</li>
+        <li>点击「我已完成支付」模拟扫码成功，触发第三方回调 <code>POST /api/pay/notify</code>；</li>
+        <li>服务端用 HMAC-SHA256 验签、核对金额与预支付单号，原子更新订单为已支付；</li>
+        <li>页面每 2 秒轮询 <code>GET /api/pay/status</code>，直到订单变为已支付。</li>
+      </ol>
+      <p class="cashier-side-note">真实扣款需要企业微信商户号 / 支付宝商户号与备案回调域名；课程演示使用模拟通道，不产生任何真实扣款。</p>
+      <p class="cashier-side-note">未支付订单可以取消，取消后会释放下单时预扣的商品库存。</p>
+    </aside>
+  </div>
+  {% endif %}
+</main>
+{% endblock %}
+{% block scripts %}
+<script>window.PF_CASHIER = {{ cashier_ctx|tojson }};</script>
+<script src="{{ url_for('static', filename='js/page-cashier.js') }}"></script>
+{% endblock %}

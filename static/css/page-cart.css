@@ -237,7 +237,7 @@
   .field input.invalid { border-color: #B42318; box-shadow: 0 0 0 3px rgba(180, 35, 24, .1); }
 
   /* ---------- 支付方式 ---------- */
-  .pay-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .pay-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
   .pay-option {
     height: 52px;
     border: 1px solid var(--line);

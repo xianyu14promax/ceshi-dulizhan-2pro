@@ -176,6 +176,24 @@
   .adm-reason { max-width: 220px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
   .adm-track-no { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #1F3A4D; word-break: break-all; }
 
+  /* 第二步：轮播 / 热销 / 评论 / 多图编辑器 */
+  .adm-banner-thumb { width: 132px; height: 48px; object-fit: cover; border-radius: 7px; border: 1px solid #E5E1D8; background: #F7F5F0; display: block; }
+  .adm-banner-title { font-weight: 600; color: #1F2937; white-space: pre-line; line-height: 1.45; max-width: 240px; }
+  .adm-img-editor { display: flex; flex-direction: column; gap: 7px; }
+  .adm-img-row {
+    display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+    border: 1px solid #E5E1D8; border-radius: 9px; padding: 6px 8px; background: #FAF9F6;
+  }
+  .adm-img-prev { width: 46px; height: 46px; border-radius: 7px; border: 1px solid #E5E1D8; background: #fff; overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative; }
+  .adm-img-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .adm-img-err { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 10px; line-height: 1.25; color: #B42318; background: #FDECEC; padding: 2px; }
+  .adm-img-tools { display: flex; gap: 4px; flex-wrap: nowrap; }
+  .adm-img-tools .adm-btn { min-height: 28px; padding: 0 7px; font-size: 11.5px; }
+  .adm-img-add { display: flex; gap: 8px; margin-top: 8px; }
+  .adm-img-add .adm-input { flex: 1; }
+  .adm-banner-preview { width: 100%; max-width: 300px; height: 92px; object-fit: cover; border-radius: 9px; border: 1px solid #E5E1D8; background: #F7F5F0; display: block; margin-top: 8px; }
+  .adm-img-err-line { font-size: 12px; color: #B42318; margin-top: 6px; }
+
   /* 徽标 / 开关 */
   .adm-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; line-height: 1.6; }
   .adm-tag + .adm-tag { margin-left: 4px; }
@@ -368,6 +386,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.7-5.2 6-5.2s6 2 6 5.2"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.6c2.6.3 4.6 2 4.6 4.8"/></svg>
         <span>用户与订阅</span>
       </a>
+      <a href="#home" data-module="home">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m8 12 2.5 2.5L15 10"/><path d="M3 17l5-4 3 2.5 4-4 6 5"/></svg>
+        <span>轮播与热销</span>
+      </a>
+      <a href="#reviews" data-module="reviews">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.1-2.9-.4L4 20l1.5-3.4C4.6 15.4 4 14 4 12.5 4 8.9 7.6 6 12 6s8 2.9 8 6.5Z"/><path d="M9 12h6M9 9.5h4"/></svg>
+        <span>评论管理</span>
+      </a>
     </nav>
     <div class="adm-side-foot">
       <a class="adm-side-link" href="{{ url_for('views.home') }}">← 返回前台商城</a>
@@ -451,6 +477,7 @@
           </select>
           <input class="adm-input adm-search" id="prodKeyword" type="search" placeholder="搜索商品名称或编号" aria-label="搜索商品">
           <span class="adm-spacer"></span>
+          <button class="adm-btn" type="button" id="prodCatMgrBtn">品类管理</button>
           <button class="adm-btn" type="button" id="prodRestockBtn">全部补货至默认库存</button>
         </div>
         <div class="adm-card" style="padding:14px 16px">
@@ -497,6 +524,57 @@
         <div class="adm-card" style="padding:14px 16px">
           <div class="adm-table-wrap" style="border:0; border-radius:8px">
             <table class="adm-table" id="couponTable" style="min-width:920px"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 7：轮播与热销 ========== -->
+      <section class="adm-panel" data-panel="home" id="panel-home" hidden>
+        <div class="adm-card" style="margin-bottom:14px">
+          <div class="adm-toolbar" style="margin-bottom:10px; align-items:flex-start">
+            <div style="min-width:0; flex:1 1 320px">
+              <h2>首页轮播图</h2>
+              <p class="adm-sub" style="margin-bottom:0">来自 banners 表；只有「启用中」的轮播会在首页展示。仅 1 条启用时保持原静态单图首屏，≥2 条自动出现左右箭头、底部圆点与 5 秒自动轮播。</p>
+            </div>
+            <button class="adm-btn primary" type="button" id="bannerNewBtn">新增轮播图</button>
+          </div>
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="bannerTable" style="min-width:900px"></table>
+          </div>
+        </div>
+        <div class="adm-card">
+          <div class="adm-toolbar" style="margin-bottom:10px; align-items:flex-start">
+            <div style="min-width:0; flex:1 1 320px">
+              <h2>热门产品展示</h2>
+              <p class="adm-sub" style="margin-bottom:0">控制首页「热销专区」展示的商品与顺序（products.is_featured / hot_sort）；最多 8 个，已下架商品不会出现在首页。</p>
+            </div>
+            <select class="adm-select" id="hotAddSelect" aria-label="选择要加入热销的商品"><option value="">加载中…</option></select>
+            <button class="adm-btn primary" type="button" id="hotAddBtn">加入热门</button>
+          </div>
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="hotTable" style="min-width:820px"></table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========== 模块 8：评论管理 ========== -->
+      <section class="adm-panel" data-panel="reviews" id="panel-reviews" hidden>
+        <div class="adm-toolbar">
+          <select class="adm-select" id="revProduct" aria-label="按商品筛选"><option value="">全部商品</option></select>
+          <select class="adm-select" id="revFlag" aria-label="按状态筛选">
+            <option value="all">全部评论</option>
+            <option value="featured">仅精选（首页展示）</option>
+            <option value="visible">仅可见</option>
+            <option value="hidden">仅已隐藏</option>
+          </select>
+          <input class="adm-input adm-search" id="revKeyword" type="search" placeholder="搜索评论内容 / 作者 / 商品" aria-label="搜索评论">
+          <span class="adm-spacer"></span>
+          <button class="adm-btn" type="button" id="revRefreshBtn">刷新</button>
+        </div>
+        <div class="adm-card" style="padding:14px 16px">
+          <div class="adm-muted-inline" id="revSummary" style="margin-bottom:10px"></div>
+          <div class="adm-table-wrap" style="border:0; border-radius:8px">
+            <table class="adm-table" id="reviewTable" style="min-width:1020px"></table>
           </div>
         </div>
       </section>

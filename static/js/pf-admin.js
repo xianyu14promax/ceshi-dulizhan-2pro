@@ -30,11 +30,14 @@
     orders: { title: '订单管理', sub: '按下单 → 发货 → 运输中 → 已签收逐级推进履约' },
     returns: { title: '售后审核', sub: '审核前台提交的退换 / 保修申请，结果同步到前台账户页' },
     coupons: { title: '优惠码', sub: '新建与启停优惠码，前台结算页实时校验并核销' },
-    users: { title: '用户与订阅', sub: '注册买家账号与邮件订阅名单管理' }
+    users: { title: '用户与订阅', sub: '注册买家账号与邮件订阅名单管理' },
+    home: { title: '轮播与热销', sub: '管理首页轮播图、热门产品展示顺序，保存后前台首页立即生效' },
+    reviews: { title: '评论管理', sub: '查看 / 搜索 / 隐藏 / 设为精选 / 删除商品评论，精选评论会在首页热门评论区展示' }
   };
 
   const ORDER_TABS = [
     { key: 'all', label: '全部' },
+    { key: 'unpaid', label: '未付款' },
     { key: '0', label: '待发货（已下单）' },
     { key: '1', label: '已发货' },
     { key: '2', label: '运输中' },
@@ -58,7 +61,12 @@
   const prodState = { cat: 'all', status: 'all', keyword: '', page: 1, pageSize: 10 };
   const orderState = { status: 'all', keyword: '' };
   const returnState = { status: 'all' };
-  const store = { products: [], coupons: [], users: [], subscribers: [] };
+  const reviewState = { productId: '', flag: 'all', keyword: '' };
+  const store = {
+    products: [], coupons: [], users: [], subscribers: [], categories: [], imageOptions: [],
+    banners: [], hotProducts: [], hotAvailable: [], hotMax: 8,
+    reviews: [], reviewProducts: [], reviewCounts: {}
+  };
 
   /* ================= 接口封装 ================= */
   async function api(path, opts) {
@@ -241,6 +249,8 @@
       else if (mod === 'returns') await renderReturnsAdmin();
       else if (mod === 'coupons') await renderCoupons();
       else if (mod === 'users') await renderUsers();
+      else if (mod === 'home') await renderHomeModule();
+      else if (mod === 'reviews') await renderReviewsAdmin();
     } catch (err) {
       showToast('页面渲染失败：' + ((err && err.message) || err));
     }
@@ -254,6 +264,9 @@
   /* ================= 通用徽标 ================= */
   function orderStatusBadge(o) {
     const idx = Math.max(0, Math.min(3, Number(o.statusIndex) || 0));
+    if (o.unpaid) {
+      return `<span class="adm-tag amber">${esc(o.status || '待付款')}</span>`;
+    }
     const cls = o.refunded ? 'gray' : (idx === 0 ? 'coral' : (idx === 3 ? 'green' : 'teal'));
     const name = o.status || ['已下单', '已发货', '运输中', '已签收'][idx] || '已下单';
     let html = `<span class="adm-tag ${cls}">${esc(name)}</span>`;
@@ -335,7 +348,7 @@
       <thead><tr><th>订单号</th><th>时间</th><th>买家邮箱</th><th>金额</th><th>状态</th><th>操作</th></tr></thead>
       <tbody>${latest.length ? latest.map(o => {
         const idx = Math.max(0, Math.min(3, Number(o.statusIndex) || 0));
-        const canShip = idx === 0 && !o.refunded;
+        const canShip = idx === 0 && !o.refunded && !o.unpaid;
         return `<tr>
           <td><b>${esc(o.id)}</b></td>
           <td>${esc(o.date || '—')}</td>
@@ -382,10 +395,28 @@
     const res = await api('/products');
     if (res.ok && Array.isArray(res.list)) {
       store.products = res.list;
+      if (Array.isArray(res.categories)) {
+        store.categories = res.categories;
+        renderProdCatOptions();
+      }
       return true;
     }
     if (res.status !== 401) showToast(res.error || '商品列表加载失败');
     return false;
+  }
+  function catLabel(slug) {
+    const c = store.categories.find(x => x.slug === slug);
+    return c ? c.name : (CAT_NAMES[slug] || slug);
+  }
+  function renderProdCatOptions() {
+    const sel = $('prodCat');
+    if (!sel) return;
+    const cur = prodState.cat;
+    sel.innerHTML = '<option value="all">全部分类</option>' +
+      store.categories.map(c => `<option value="${esc(c.slug)}">${esc(c.name)}</option>`).join('');
+    const exists = cur === 'all' || store.categories.some(c => c.slug === cur);
+    if (!exists) prodState.cat = 'all';
+    sel.value = prodState.cat;
   }
   function renderProductsTable() {
     const list = getFilteredProducts();
@@ -408,7 +439,7 @@
         return `<tr data-product-id="${p.id}">
           <td>#${p.id}</td>
           <td><img class="adm-thumb" src="${esc(imgUrl(p.img))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/static/images/product_1.png'"></td>
-          <td><div class="adm-prod-name" title="${esc(p.name)}">${esc(p.name)}</div><span class="adm-prod-cat">${esc(CAT_NAMES[p.cat] || p.cat)}</span></td>
+          <td><div class="adm-prod-name" title="${esc(p.name)}">${esc(p.name)}</div><span class="adm-prod-cat">${esc(catLabel(p.cat))}</span>${Number(p.images && p.images.length) > 1 ? `<span class="adm-prod-cat">${p.images.length} 张图</span>` : ''}</td>
           <td><b>${money(p.price)}</b>${p.originPrice ? `<div class="adm-origin">${money(p.originPrice)}</div>` : ''}</td>
           <td>${stockHtml}</td>
           <td><button class="adm-switch ${on ? 'on' : 'off'}" type="button" data-prod-toggle="${p.id}" aria-pressed="${on}"><span class="adm-dot"></span>${on ? '上架中' : '已下架'}</button></td>
@@ -481,9 +512,30 @@
     if (await fetchProducts()) renderProductsTable();
   });
 
-  function openProductModal(id) {
+  function normImgPath(v) {
+    const s = String(v || '').trim();
+    if (!s) return '';
+    if (/^https?:\/\//.test(s) || s.charAt(0) === '/' || s.indexOf('images/') === 0) return s;
+    return 'images/' + s.replace(/^\.?\/+/, '');
+  }
+
+  async function ensureImageOptions() {
+    if (store.imageOptions.length) return;
+    const res = await api('/banners');
+    if (res.ok && Array.isArray(res.imageOptions)) store.imageOptions = res.imageOptions;
+  }
+
+  async function openProductModal(id) {
     const p = store.products.find(x => x.id === id);
     if (!p) { showToast('未找到该商品'); return; }
+    await ensureImageOptions();
+    const cats = store.categories.length
+      ? store.categories
+      : Object.keys(CAT_NAMES).map(slug => ({ slug: slug, name: CAT_NAMES[slug] }));
+    const catOptions = cats.map(c => `<option value="${esc(c.slug)}"${c.slug === p.cat ? ' selected' : ''}>${esc(c.name)}（${esc(c.slug)}）</option>`).join('');
+    let editImages = (Array.isArray(p.images) ? p.images : []).map(im => (im && typeof im === 'object') ? (im.url || '') : String(im || '')).filter(Boolean);
+    if (!editImages.length && p.imgRaw) editImages = [p.imgRaw];
+
     openModal({
       title: '编辑商品 · #' + p.id,
       bodyHtml: `
@@ -507,17 +559,112 @@
             <input class="adm-input" id="pmStock" type="number" min="0" step="1" value="${p.stock}">
           </div>
           <div class="adm-field">
-            <label>上架状态</label>
-            <label class="adm-check" style="min-height:36px"><input id="pmOnShelf" type="checkbox" ${p.onShelf !== false ? 'checked' : ''}> 上架销售（取消勾选即下架，前台不可购买）</label>
+            <label for="pmCategory">所属品类 <em>*</em></label>
+            <select class="adm-select" id="pmCategory">${catOptions}</select>
+          </div>
+        </div>
+        <div class="adm-form-row">
+          <div class="adm-field">
+            <label for="pmTag">商品标签（可留空）</label>
+            <input class="adm-input" id="pmTag" type="text" maxlength="60" value="${esc(p.tag || '')}" placeholder="如：新品 / 限时特惠">
+          </div>
+          <div class="adm-field">
+            <label for="pmBadge">角标文案（可留空）</label>
+            <input class="adm-input" id="pmBadge" type="text" maxlength="60" value="${esc(p.badge || '')}" placeholder="如：热卖 / 省 $20">
           </div>
         </div>
         <div class="adm-field">
-          <label class="adm-check"><input id="pmFeatured" type="checkbox" ${p.isFeatured ? 'checked' : ''}> 设为首页热门推荐（勾选后首页热销区会展示该商品）</label>
+          <label for="pmDesc">商品描述（最多 2000 字）</label>
+          <textarea class="adm-textarea" id="pmDesc" maxlength="2000" style="min-height:70px">${esc(p.description || '')}</textarea>
+        </div>
+        <div class="adm-field">
+          <label>商品图片（多图 · 第一张为主图） <em>*</em></label>
+          <div class="adm-img-editor" id="pmImages"></div>
+          <div class="adm-img-add">
+            <input class="adm-input" id="pmImgAdd" type="text" list="pmImgList" placeholder="选择下方图片或输入路径，如 images/product_1.png">
+            <button class="adm-btn" type="button" id="pmImgAddBtn">添加图片</button>
+          </div>
+          <datalist id="pmImgList">${store.imageOptions.map(f => `<option value="images/${esc(f)}"></option>`).join('')}</datalist>
+          <span class="adm-hint">从下拉选择图片文件，或手动输入 images/ 下的路径 / 完整 URL；最多 12 张，至少保留 1 张。</span>
+        </div>
+        <div class="adm-field">
+          <label class="adm-check"><input id="pmOnShelf" type="checkbox" ${p.onShelf !== false ? 'checked' : ''}> 上架销售（取消勾选即下架，前台不可购买）</label>
+          <label class="adm-check"><input id="pmFeatured" type="checkbox" ${p.isFeatured ? 'checked' : ''}> 设为首页热门推荐（勾选后首页热销区会展示该商品，最多 8 个）</label>
         </div>
         <div class="adm-form-err" id="pmErr" hidden></div>
       `,
       footHtml: `<button class="adm-btn" type="button" id="pmCancel">取消</button><button class="adm-btn primary" type="button" id="pmSave">保存修改</button>`,
       onMount() {
+        const box = $('pmImages');
+        function paintImages() {
+          if (!box) return;
+          if (!editImages.length) {
+            box.innerHTML = '<div class="adm-muted-inline">暂无图片，请至少添加一张商品主图。</div>';
+            return;
+          }
+          box.innerHTML = editImages.map((url, i) => `
+            <div class="adm-img-row" data-img-row="${i}">
+              <div class="adm-img-prev">
+                <img src="${esc(imgUrl(url))}" alt="图片 ${i + 1}" onerror="this.style.display='none';this.nextElementSibling.hidden=false" onload="this.style.display='block';this.nextElementSibling.hidden=true">
+                <span class="adm-img-err" hidden>图片无法加载</span>
+              </div>
+              <input class="adm-input" data-img-input="${i}" type="text" list="pmImgList" value="${esc(url)}" placeholder="images/xxx.png">
+              <div class="adm-img-tools">
+                <button class="adm-btn sm" type="button" data-img-up="${i}" ${i === 0 ? 'disabled' : ''} title="上移">↑</button>
+                <button class="adm-btn sm" type="button" data-img-down="${i}" ${i === editImages.length - 1 ? 'disabled' : ''} title="下移">↓</button>
+                <button class="adm-btn sm danger" type="button" data-img-del="${i}">删除</button>
+              </div>
+            </div>`).join('') + '<div class="adm-muted-inline" style="margin-top:2px">第一张图片作为商品主图（列表 / 首页缩略图），其余图片在商品详情页以缩略图形式切换展示。</div>';
+        }
+        paintImages();
+        box.addEventListener('input', e => {
+          const inp = e.target.closest('[data-img-input]');
+          if (!inp) return;
+          const idx = Number(inp.dataset.imgInput);
+          editImages[idx] = inp.value;
+          const row = inp.closest('.adm-img-row');
+          const img = row.querySelector('img');
+          const err = row.querySelector('.adm-img-err');
+          if (img) {
+            img.style.display = 'block';
+            if (err) err.hidden = true;
+            img.src = imgUrl(normImgPath(inp.value));
+          }
+        });
+        box.addEventListener('click', e => {
+          const up = e.target.closest('[data-img-up]');
+          if (up) {
+            const i = Number(up.dataset.imgUp);
+            if (i > 0) { const t = editImages[i - 1]; editImages[i - 1] = editImages[i]; editImages[i] = t; paintImages(); }
+            return;
+          }
+          const down = e.target.closest('[data-img-down]');
+          if (down) {
+            const i = Number(down.dataset.imgDown);
+            if (i < editImages.length - 1) { const t = editImages[i + 1]; editImages[i + 1] = editImages[i]; editImages[i] = t; paintImages(); }
+            return;
+          }
+          const del = e.target.closest('[data-img-del]');
+          if (del) {
+            const i = Number(del.dataset.imgDel);
+            editImages.splice(i, 1);
+            paintImages();
+          }
+        });
+        $('pmImgAddBtn').addEventListener('click', () => {
+          const inp = $('pmImgAdd');
+          const val = normImgPath(inp.value);
+          if (!val) { showFormErr($('pmErr'), '请输入要添加的图片地址'); return; }
+          if (editImages.indexOf(val) !== -1) { showToast('该图片已在列表中'); return; }
+          if (editImages.length >= 12) { showFormErr($('pmErr'), '单个商品最多保存 12 张图片'); return; }
+          editImages.push(val);
+          inp.value = '';
+          $('pmErr').hidden = true;
+          paintImages();
+        });
+        $('pmImgAdd').addEventListener('keydown', e => {
+          if (e.key === 'Enter') { e.preventDefault(); $('pmImgAddBtn').click(); }
+        });
         $('pmCancel').addEventListener('click', closeModal);
         $('pmSave').addEventListener('click', async () => {
           const errEl = $('pmErr');
@@ -537,10 +684,22 @@
             if (!isFinite(originVal) || originVal <= 0) return showFormErr(errEl, '划线原价需为大于 0 的数字，或留空');
             if (originVal < priceNum) return showFormErr(errEl, '划线原价需大于或等于售价');
           }
+          const images = editImages.map(normImgPath).filter(Boolean);
+          if (!images.length) return showFormErr(errEl, '至少保留一张商品图片');
+          if (images.length > 12) return showFormErr(errEl, '单个商品最多保存 12 张图片');
+          const tag = $('pmTag').value.trim();
+          const badge = $('pmBadge').value.trim();
+          const desc = $('pmDesc').value.trim();
+          if (tag.length > 60 || badge.length > 60) return showFormErr(errEl, '标签 / 角标不能超过 60 个字');
+          if (desc.length > 2000) return showFormErr(errEl, '商品描述不能超过 2000 字');
           btn.disabled = true;
           const res = await api('/products/' + p.id, {
             method: 'PUT',
-            body: { name: name, price: priceNum, originPrice: originVal, stock: stockNum, onShelf: $('pmOnShelf').checked, isFeatured: $('pmFeatured').checked }
+            body: {
+              name: name, price: priceNum, originPrice: originVal, stock: stockNum,
+              onShelf: $('pmOnShelf').checked, isFeatured: $('pmFeatured').checked,
+              category: $('pmCategory').value, description: desc, tag: tag, badge: badge, images: images
+            }
           });
           btn.disabled = false;
           if (!res.ok) return showFormErr(errEl, res.error || '保存失败');
@@ -551,6 +710,129 @@
       }
     });
   }
+
+  /* ---------- 品类管理 ---------- */
+  async function openCategoryModal() {
+    let errMsg = '';
+    async function refresh() {
+      const res = await api('/categories');
+      if (!res.ok) { showToast(res.error || '品类加载失败'); return; }
+      store.categories = res.list || [];
+      renderProdCatOptions();
+      paint();
+    }
+    function paint() {
+      const rows = store.categories.map(c => `
+        <tr data-cat-row="${esc(c.slug)}">
+          <td><b>${esc(c.slug)}</b><div class="adm-cell-sub">${c.productCount} 件商品</div></td>
+          <td><input class="adm-input" data-cat-name="${esc(c.slug)}" value="${esc(c.name)}" placeholder="中文名"></td>
+          <td><input class="adm-input" data-cat-en="${esc(c.slug)}" value="${esc(c.nameEn)}" placeholder="英文名"></td>
+          <td style="width:86px"><input class="adm-input" data-cat-sort="${esc(c.slug)}" type="number" step="1" value="${c.sortOrder}"></td>
+          <td><div class="adm-row-actions">
+            <button class="adm-btn sm primary" type="button" data-cat-save="${esc(c.slug)}">保存</button>
+            <button class="adm-btn sm danger" type="button" data-cat-del="${esc(c.slug)}" data-cat-count="${c.productCount}">删除</button>
+          </div></td>
+        </tr>`).join('');
+      const body = $('admModalBody');
+      if (!body) return;
+      body.innerHTML = `
+        <p class="adm-modal-text" style="margin-bottom:10px;font-size:12.5px;color:#5B6770">品类会同步到前台商品页筛选 Tab；分类下有商品时不能直接删除，需先把商品改到其他品类。</p>
+        <div class="adm-table-wrap">
+          <table class="adm-table" style="min-width:560px">
+            <thead><tr><th>品类标识（slug）</th><th>中文名</th><th>英文名</th><th>排序</th><th>操作</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="5" class="adm-empty-cell">暂无品类</td></tr>'}</tbody>
+          </table>
+        </div>
+        <h3 class="adm-modal-h3">新增品类</h3>
+        <div class="adm-form-row">
+          <div class="adm-field"><label for="catNewSlug">品类标识（可留空自动生成）</label><input class="adm-input" id="catNewSlug" type="text" placeholder="如 cat-dog-treats"></div>
+          <div class="adm-field"><label for="catNewName">中文名 <em>*</em></label><input class="adm-input" id="catNewName" type="text" placeholder="如 宠物零食"></div>
+        </div>
+        <div class="adm-form-row">
+          <div class="adm-field"><label for="catNewEn">英文名</label><input class="adm-input" id="catNewEn" type="text" placeholder="如 Dog Treats"></div>
+          <div class="adm-field"><label for="catNewSort">排序号</label><input class="adm-input" id="catNewSort" type="number" step="1" placeholder="留空排最后"></div>
+        </div>
+        <div class="adm-form-err" id="catErr" ${errMsg ? '' : 'hidden'}>${esc(errMsg)}</div>
+      `;
+      const ferr = $('catErr');
+      if (errMsg) ferr.hidden = false;
+      body.querySelectorAll('[data-cat-save]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const slug = btn.dataset.catSave;
+          const name = body.querySelector(`[data-cat-name="${CSS.escape(slug)}"]`).value.trim();
+          const nameEn = body.querySelector(`[data-cat-en="${CSS.escape(slug)}"]`).value.trim();
+          const sortOrder = Number(body.querySelector(`[data-cat-sort="${CSS.escape(slug)}"]`).value) || 0;
+          if (!name) { errMsg = '品类名称不能为空'; ferr.textContent = errMsg; ferr.hidden = false; return; }
+          btn.disabled = true;
+          const res = await api('/categories/' + encodeURIComponent(slug), { method: 'PUT', body: { name: name, nameEn: nameEn, sortOrder: sortOrder } });
+          btn.disabled = false;
+          if (!res.ok) { errMsg = res.error || '保存失败'; ferr.textContent = errMsg; ferr.hidden = false; showToast(errMsg); return; }
+          errMsg = '';
+          store.categories = res.list || store.categories;
+          renderProdCatOptions();
+          paint();
+          showToast('品类已保存');
+          if (currentModule === 'products' && !modalOpen) renderProducts();
+        });
+      });
+      body.querySelectorAll('[data-cat-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const slug = btn.dataset.catDel;
+          const count = Number(btn.dataset.catCount) || 0;
+          confirmModal({
+            title: '删除品类',
+            message: `确定删除品类「${esc(slug)}」吗？` + (count > 0 ? `该品类下还有 ${count} 件商品，若直接删除会被服务端拦截。` : '删除后前台分类筛选将不再显示该品类。'),
+            danger: true,
+            okText: '确认删除',
+            onConfirm: async () => {
+              const res = await api('/categories/' + encodeURIComponent(slug), { method: 'DELETE' });
+              if (!res.ok) {
+                showToast(res.error || '删除失败');
+                openCategoryModal();
+                return;
+              }
+              store.categories = res.list || store.categories;
+              renderProdCatOptions();
+              showToast('品类已删除');
+              openCategoryModal();
+              if (currentModule === 'products') renderProducts();
+            }
+          });
+        });
+      });
+    }
+    $('admModalTitle').textContent = '品类管理';
+    $('admModalBody').innerHTML = '<p class="adm-modal-text">加载中…</p>';
+    $('admModalFoot').innerHTML = '<button class="adm-btn" type="button" id="catClose">关闭</button><button class="adm-btn primary" type="button" id="catAddBtn">新增品类</button>';
+    const overlay = $('admOverlay');
+    overlay.classList.add('show');
+    overlay.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    modalOpen = true;
+    $('catClose').addEventListener('click', closeModal);
+    $('catAddBtn').addEventListener('click', async () => {
+      const errEl = $('catErr');
+      const slug = $('catNewSlug').value.trim().toLowerCase();
+      const name = $('catNewName').value.trim();
+      const nameEn = $('catNewEn').value.trim();
+      const sortRaw = $('catNewSort').value.trim();
+      if (!name) { errEl.textContent = '请填写品类中文名'; errEl.hidden = false; return; }
+      const payload = { name: name, nameEn: nameEn };
+      if (slug) payload.slug = slug;
+      if (sortRaw !== '') payload.sortOrder = Number(sortRaw);
+      $('catAddBtn').disabled = true;
+      const res = await api('/categories', { method: 'POST', body: payload });
+      $('catAddBtn').disabled = false;
+      if (!res.ok) { errEl.textContent = res.error || '新增失败'; errEl.hidden = false; return; }
+      store.categories = res.list || store.categories;
+      renderProdCatOptions();
+      showToast('品类「' + name + '」已新增');
+      openCategoryModal();
+      if (currentModule === 'products') renderProducts();
+    });
+    await refresh();
+  }
+  $('prodCatMgrBtn').addEventListener('click', openCategoryModal);
 
   /* ================= 模块 3：订单管理 ================= */
   async function renderOrdersAdmin() {
@@ -576,7 +858,11 @@
         const more = items.length > 2 ? ` 等 ${items.length} 件商品` : '';
         const refunded = !!o.refunded;
         let actions = '';
-        if (refunded) {
+        if (o.unpaid) {
+          actions = `<span class="adm-done-text" style="color:#9A5B18">等待买家付款</span>` +
+            `<button class="adm-btn sm" type="button" disabled title="买家尚未付款，不能发货">发货</button>` +
+            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
+        } else if (refunded) {
           actions = `<span class="adm-done-text">已退款</span>` +
             `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
         } else if (idx === 0) {
@@ -727,6 +1013,8 @@
           <div><span>支付方式</span><b>${esc(o.payName || '在线支付')}</b></div>
           <div><span>买家邮箱</span><b>${esc(o.email || '—')}</b></div>
           <div><span>当前状态</span><b>${orderStatusBadge(o)}</b></div>
+          <div><span>支付状态</span><b>${esc(o.unpaid ? '待付款（未支付）' : (o.payStatus === 'refunded' ? '已退款' : (o.payStatus === 'paid' ? '已支付' : '—')))}${o.paidAt ? ' · ' + esc(fmtTime(o.paidAt)) : ''}</b></div>
+          <div><span>预支付单号</span><b>${esc(o.prepayId || '—')}</b></div>
           <div><span>物流单号</span><b>${o.trackingNo ? esc(o.trackingNo) + (o.shippingCarrier ? ' · ' + esc(o.shippingCarrier) : '') : '—'}</b></div>
         </div>
         <h3 class="adm-modal-h3">收货人信息</h3>
@@ -1285,6 +1573,374 @@
       );
     } else {
       fallback('当前环境无法直接访问剪贴板，请在下框手动全选复制：');
+    }
+  });
+
+  /* ================= 模块 7：轮播与热销 ================= */
+  function renderBannerTable() {
+    const list = store.banners;
+    $('bannerTable').innerHTML = `
+      <thead><tr><th>排序</th><th>预览图</th><th>标题 / 副标题</th><th>跳转链接</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>${list.length ? list.map((b, i) => `
+        <tr data-banner-id="${b.id}">
+          <td>#${b.sortOrder || (i + 1)}</td>
+          <td><img class="adm-banner-thumb" src="${esc(imgUrl(normImgPath(b.image)))}" alt="${esc(b.title || '轮播图')}" loading="lazy" onerror="this.onerror=null;this.style.opacity=.25"></td>
+          <td>
+            <div class="adm-banner-title">${esc(b.title || '（无标题）')}</div>
+            <div class="adm-cell-sub">${esc(b.subtitle || '')}</div>
+          </td>
+          <td><span class="adm-track-no">${esc(b.linkUrl || '/products')}</span></td>
+          <td><button class="adm-switch ${b.enabled ? 'on' : 'off'}" type="button" data-banner-toggle="${b.id}" aria-pressed="${b.enabled ? 'true' : 'false'}"><span class="adm-dot"></span>${b.enabled ? '启用中' : '已停用'}</button></td>
+          <td><div class="adm-row-actions">
+            <button class="adm-btn sm" type="button" data-banner-edit="${b.id}">编辑</button>
+            <button class="adm-btn sm" type="button" data-banner-up="${b.id}" ${i === 0 ? 'disabled' : ''}>上移</button>
+            <button class="adm-btn sm" type="button" data-banner-down="${b.id}" ${i === list.length - 1 ? 'disabled' : ''}>下移</button>
+            <button class="adm-btn sm danger" type="button" data-banner-delete="${b.id}">删除</button>
+          </div></td>
+        </tr>`).join('') : '<tr><td colspan="6" class="adm-empty-cell">暂无轮播图配置。点击右上角「新增轮播图」添加；仅启用 1 条时首页保持静态单图首屏。</td></tr>'}</tbody>`;
+  }
+
+  function renderHotTable() {
+    const list = store.hotProducts;
+    const max = store.hotMax || 8;
+    $('hotTable').innerHTML = `
+      <thead><tr><th>顺序</th><th>商品图</th><th>商品名称</th><th>售价</th><th>库存</th><th>前台状态</th><th>操作</th></tr></thead>
+      <tbody>${list.length ? list.map((p, i) => {
+        const on = p.onShelf !== false;
+        return `<tr data-hot-id="${p.id}">
+          <td><b>#${i + 1}</b></td>
+          <td><img class="adm-thumb sm" src="${esc(imgUrl(p.img))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/static/images/product_1.png'"></td>
+          <td><div class="adm-prod-name" title="${esc(p.name)}">${esc(p.name)}</div><span class="adm-prod-cat">${esc(catLabel(p.cat))}</span></td>
+          <td><b>${money(p.price)}</b></td>
+          <td>${Number(p.stock) || 0}</td>
+          <td><span class="adm-tag ${on ? 'green' : 'gray'}">${on ? '上架展示' : '已下架（首页不显示）'}</span></td>
+          <td><div class="adm-row-actions">
+            <button class="adm-btn sm" type="button" data-hot-up="${p.id}" ${i === 0 ? 'disabled' : ''}>上移</button>
+            <button class="adm-btn sm" type="button" data-hot-down="${p.id}" ${i === list.length - 1 ? 'disabled' : ''}>下移</button>
+            <button class="adm-btn sm danger" type="button" data-hot-remove="${p.id}">移出热门</button>
+          </div></td>
+        </tr>`;
+      }).join('') : `<tr><td colspan="7" class="adm-empty-cell">当前没有热门展示商品（0 / ${max}）。可在右上角选择商品加入，前台首页「热销专区」将立即展示。</td></tr>`}
+      ${list.length ? `<tr><td colspan="7" class="adm-muted-inline" style="padding:8px 12px">当前共展示 ${list.length} / ${max} 个热门商品；排序即首页展示顺序，最多 8 个。</td></tr>` : ''}</tbody>`;
+    const sel = $('hotAddSelect');
+    const avail = store.hotAvailable || [];
+    if (!sel) return;
+    sel.innerHTML = avail.length
+      ? '<option value="">选择要加入热销的商品…</option>' + avail.map(p => `<option value="${p.id}">#${p.id} ${esc(p.name)}（${money(p.price)}）</option>`).join('')
+      : '<option value="">暂无可添加商品（均已展示或已下架）</option>';
+  }
+
+  async function renderHomeModule() {
+    const [bRes, hRes] = await Promise.all([api('/banners'), api('/hot-products')]);
+    if (bRes.ok) {
+      store.banners = bRes.list || [];
+      if (Array.isArray(bRes.imageOptions)) store.imageOptions = bRes.imageOptions;
+    } else if (bRes.status !== 401) showToast(bRes.error || '轮播图加载失败');
+    if (hRes.ok) {
+      store.hotProducts = hRes.list || [];
+      store.hotAvailable = hRes.available || [];
+      store.hotMax = Number(hRes.max) || 8;
+    } else if (hRes.status !== 401) showToast(hRes.error || '热门商品加载失败');
+    renderBannerTable();
+    renderHotTable();
+  }
+
+  function openBannerModal(banner) {
+    const isNew = !banner;
+    const data = banner || { title: '', subtitle: '', image: 'images/home-hero.jpg', linkUrl: '/products', sortOrder: '', enabled: true };
+    const opts = store.imageOptions || [];
+    const curImg = data.image || '';
+    const optValues = opts.map(f => 'images/' + f);
+    if (curImg && optValues.indexOf(curImg) === -1) optValues.unshift(curImg);
+    const selHtml = `<option value="">— 选择静态图片（自动填入路径） —</option>` +
+      optValues.map(v => `<option value="${esc(v)}"${v === curImg ? ' selected' : ''}>${esc(v.replace(/^images\//, ''))}</option>`).join('');
+    openModal({
+      title: isNew ? '新增轮播图' : '编辑轮播图 #' + data.id,
+      bodyHtml: `
+        <div class="adm-field">
+          <label for="bmImagePick">从静态图片选择</label>
+          <select class="adm-select" id="bmImagePick">${selHtml}</select>
+        </div>
+        <div class="adm-field">
+          <label for="bmImage">图片路径 <em>*</em></label>
+          <input class="adm-input" id="bmImage" type="text" value="${esc(curImg)}" placeholder="如 images/home-hero.jpg，或 /static/images/xxx.jpg">
+          <img class="adm-banner-preview" id="bmPreview" alt="轮播图实时预览">
+          <div class="adm-img-err-line" id="bmImgErr" hidden>图片无法加载，请检查路径是否正确（如 images/home-hero.jpg）</div>
+        </div>
+        <div class="adm-field">
+          <label for="bmTitle">主标题（换行会分成两行展示）</label>
+          <textarea class="adm-textarea" id="bmTitle" rows="2" style="min-height:64px" placeholder="例如：多宠家庭，\n终于知道每只吃了多少">${esc(data.title)}</textarea>
+        </div>
+        <div class="adm-field">
+          <label for="bmSubtitle">副标题（换行会分成两行展示）</label>
+          <textarea class="adm-textarea" id="bmSubtitle" rows="2" style="min-height:64px" placeholder="例如：AI 识别每只宠物，\n远程记录进食量">${esc(data.subtitle)}</textarea>
+        </div>
+        <div class="adm-form-row">
+          <div class="adm-field">
+            <label for="bmLink">点击跳转链接 <em>*</em></label>
+            <input class="adm-input" id="bmLink" type="text" value="${esc(data.linkUrl || '/products')}" placeholder="站内路径如 /products/1 或 https://…">
+          </div>
+          <div class="adm-field">
+            <label for="bmSort">排序号（越小越靠前）</label>
+            <input class="adm-input" id="bmSort" type="number" step="1" value="${data.sortOrder === '' || data.sortOrder == null ? '' : data.sortOrder}" placeholder="留空自动排最后">
+          </div>
+        </div>
+        <label class="adm-check"><input id="bmEnabled" type="checkbox" ${data.enabled !== false ? 'checked' : ''}> 启用该轮播（启用 ≥2 条时首页自动开启轮播箭头与圆点）</label>
+        <div class="adm-form-err" id="bmErr" hidden style="margin-top:10px"></div>
+      `,
+      footHtml: `<button class="adm-btn" type="button" id="bmCancel">取消</button><button class="adm-btn primary" type="button" id="bmSave">${isNew ? '新增轮播图' : '保存修改'}</button>`,
+      onMount() {
+        const imgInput = $('bmImage');
+        const preview = $('bmPreview');
+        const errLine = $('bmImgErr');
+        function syncPreview() {
+          const val = normImgPath(imgInput.value);
+          if (!val) {
+            preview.style.display = 'none';
+            errLine.hidden = true;
+            return;
+          }
+          preview.style.display = 'block';
+          errLine.hidden = true;
+          preview.src = imgUrl(val);
+        }
+        preview.onload = () => { errLine.hidden = true; };
+        preview.onerror = () => { if (imgInput.value.trim()) errLine.hidden = false; };
+        $('bmImagePick').addEventListener('change', e => {
+          if (e.target.value) { imgInput.value = e.target.value; syncPreview(); }
+        });
+        imgInput.addEventListener('input', syncPreview);
+        syncPreview();
+        $('bmCancel').addEventListener('click', closeModal);
+        $('bmSave').addEventListener('click', async () => {
+          const errEl = $('bmErr');
+          const image = normImgPath(imgInput.value);
+          const linkUrl = $('bmLink').value.trim();
+          const rawSort = $('bmSort').value.trim();
+          if (!image) return showFormErr(errEl, '请填写或选择轮播图图片');
+          if (linkUrl && !(linkUrl.charAt(0) === '/' && linkUrl.charAt(1) !== '/') && !/^https?:\/\//.test(linkUrl)) {
+            return showFormErr(errEl, '跳转链接仅支持站内路径（以 / 开头）或 http(s) 链接');
+          }
+          const payload = {
+            title: $('bmTitle').value.trim(),
+            subtitle: $('bmSubtitle').value.trim(),
+            image: image,
+            linkUrl: linkUrl || '/products',
+            enabled: $('bmEnabled').checked,
+          };
+          if (rawSort !== '') payload.sortOrder = Number(rawSort);
+          $('bmSave').disabled = true;
+          const res = isNew
+            ? await api('/banners', { method: 'POST', body: payload })
+            : await api('/banners/' + data.id, { method: 'PUT', body: payload });
+          $('bmSave').disabled = false;
+          if (!res.ok) return showFormErr(errEl, res.error || '保存失败');
+          closeModal();
+          showToast(isNew ? '轮播图已新增' : '轮播图已保存');
+          await renderHomeModule();
+        });
+      }
+    });
+  }
+
+  $('bannerNewBtn').addEventListener('click', async () => {
+    await ensureImageOptions();
+    openBannerModal(null);
+  });
+  $('bannerTable').addEventListener('click', async e => {
+    const editBtn = e.target.closest('[data-banner-edit]');
+    if (editBtn) {
+      const b = store.banners.find(x => x.id === Number(editBtn.dataset.bannerEdit));
+      if (b) openBannerModal(b);
+      return;
+    }
+    const toggleBtn = e.target.closest('[data-banner-toggle]');
+    if (toggleBtn) {
+      const id = Number(toggleBtn.dataset.bannerToggle);
+      const b = store.banners.find(x => x.id === id);
+      if (!b) return;
+      toggleBtn.disabled = true;
+      const res = await api('/banners/' + id, { method: 'PUT', body: { enabled: !b.enabled } });
+      toggleBtn.disabled = false;
+      if (!res.ok) { showToast(res.error || '操作失败'); return; }
+      showToast('轮播图 #' + id + (b.enabled ? ' 已停用' : ' 已启用') + '，首页已同步');
+      await renderHomeModule();
+      return;
+    }
+    const upBtn = e.target.closest('[data-banner-up]');
+    const downBtn = e.target.closest('[data-banner-down]');
+    if (upBtn || downBtn) {
+      const id = Number((upBtn || downBtn).dataset.bannerUp || (upBtn || downBtn).dataset.bannerDown);
+      const ids = store.banners.map(x => x.id);
+      const i = ids.indexOf(id);
+      const j = i + (upBtn ? -1 : 1);
+      if (i < 0 || j < 0 || j >= ids.length) return;
+      const t = ids[i]; ids[i] = ids[j]; ids[j] = t;
+      const res = await api('/banners/reorder', { method: 'POST', body: { ids: ids } });
+      if (!res.ok) { showToast(res.error || '排序失败'); return; }
+      store.banners = res.list || [];
+      renderBannerTable();
+      showToast('轮播顺序已更新');
+      return;
+    }
+    const delBtn = e.target.closest('[data-banner-delete]');
+    if (delBtn) {
+      const id = Number(delBtn.dataset.bannerDelete);
+      confirmModal({
+        title: '删除轮播图',
+        message: '确定删除轮播图 #' + id + ' 吗？删除后首页将不再展示该轮播（若删除后没有启用的轮播，首页会回退到内置默认首屏）。',
+        danger: true,
+        okText: '确认删除',
+        onConfirm: async () => {
+          const res = await api('/banners/' + id, { method: 'DELETE' });
+          if (!res.ok) { showToast(res.error || '删除失败'); return; }
+          showToast('轮播图已删除');
+          await renderHomeModule();
+        }
+      });
+    }
+  });
+
+  $('hotAddBtn').addEventListener('click', async () => {
+    const sel = $('hotAddSelect');
+    const id = Number(sel.value);
+    if (!id) { showToast('请先选择要加入热销的商品'); return; }
+    $('hotAddBtn').disabled = true;
+    const res = await api('/products/' + id + '/feature', { method: 'POST', body: { featured: true } });
+    $('hotAddBtn').disabled = false;
+    if (!res.ok) { showToast(res.error || '加入失败'); return; }
+    showToast('已加入首页热门商品');
+    await renderHomeModule();
+  });
+  $('hotTable').addEventListener('click', async e => {
+    const upBtn = e.target.closest('[data-hot-up]');
+    const downBtn = e.target.closest('[data-hot-down]');
+    if (upBtn || downBtn) {
+      const id = Number((upBtn || downBtn).dataset.hotUp || (upBtn || downBtn).dataset.hotDown);
+      const res = await api('/products/' + id + '/hot-sort', { method: 'POST', body: { move: upBtn ? 'up' : 'down' } });
+      if (!res.ok) { showToast(res.error || '排序失败'); return; }
+      store.hotProducts = res.list || [];
+      renderHotTable();
+      showToast('热门商品顺序已更新');
+      return;
+    }
+    const rmBtn = e.target.closest('[data-hot-remove]');
+    if (rmBtn) {
+      const id = Number(rmBtn.dataset.hotRemove);
+      const p = store.hotProducts.find(x => x.id === id);
+      confirmModal({
+        title: '移出热门商品',
+        message: `确定将「${esc(p ? p.name : '#' + id)}」移出首页热销专区吗？移出后可通过右上角下拉重新加入。`,
+        danger: true,
+        okText: '确认移出',
+        onConfirm: async () => {
+          const res = await api('/products/' + id + '/feature', { method: 'POST', body: { featured: false } });
+          if (!res.ok) { showToast(res.error || '操作失败'); return; }
+          showToast('已移出首页热门商品');
+          await renderHomeModule();
+        }
+      });
+    }
+  });
+
+  /* ================= 模块 8：评论管理 ================= */
+  async function renderReviewsAdmin() {
+    const qs = '?product_id=' + encodeURIComponent(reviewState.productId || '') +
+      '&flag=' + encodeURIComponent(reviewState.flag || 'all') +
+      '&keyword=' + encodeURIComponent(reviewState.keyword || '');
+    const res = await api('/reviews' + qs);
+    if (!res.ok) { if (res.status !== 401) showToast(res.error || '评论加载失败'); return; }
+    store.reviews = res.list || [];
+    store.reviewProducts = res.products || [];
+    store.reviewCounts = res.counts || {};
+
+    const prodSel = $('revProduct');
+    if (prodSel) {
+      prodSel.innerHTML = '<option value="">全部商品</option>' +
+        store.reviewProducts.map(p => `<option value="${p.id}">#${p.id} ${esc(p.name)}</option>`).join('');
+      prodSel.value = reviewState.productId || '';
+    }
+    const flagSel = $('revFlag');
+    if (flagSel) flagSel.value = reviewState.flag || 'all';
+    const counts = store.reviewCounts;
+    $('revSummary').textContent = `当前筛选 ${store.reviews.length} 条 · 全部 ${counts.total || 0} 条 · 精选 ${counts.featured || 0} 条 · 已隐藏 ${counts.hidden || 0} 条`;
+
+    $('reviewTable').innerHTML = `
+      <thead><tr><th>评论内容</th><th>所属商品</th><th>作者 / 地区</th><th>评分</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>${store.reviews.length ? store.reviews.map(r => {
+        const hidden = r.status === 'hidden';
+        return `<tr data-review-row="${r.id}">
+          <td><div class="adm-reason" style="max-width:320px" title="${esc(r.text)}">${esc(r.text)}</div>
+            <div class="adm-cell-sub">${r.createdAt ? esc(fmtTime(r.createdAt)) : ''}${r.variantLabel ? ' · ' + esc(r.variantLabel) : ''}</div></td>
+          <td><div style="display:flex;align-items:center;gap:8px;min-width:0">
+            <img class="adm-thumb sm" src="${esc(imgUrl(r.productImg))}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/images/product_1.png'">
+            <span class="adm-prod-name" style="max-width:150px">${esc(r.productName || ('#' + r.productId))}</span>
+          </div></td>
+          <td><b>${esc(r.author || '—')}</b><div class="adm-cell-sub">${esc(r.location || '')}</div></td>
+          <td><b>${Number(r.rating || 0).toFixed(1)} / 5</b></td>
+          <td>
+            <span class="adm-tag ${hidden ? 'gray' : 'green'}">${hidden ? '已隐藏' : '可见'}</span>
+            ${r.isFeatured ? '<span class="adm-tag coral">精选</span>' : ''}
+          </td>
+          <td><div class="adm-row-actions">
+            <button class="adm-btn sm" type="button" data-review-feature="${r.id}" data-featured="${r.isFeatured ? '1' : '0'}">${r.isFeatured ? '取消精选' : '设为精选'}</button>
+            <button class="adm-btn sm" type="button" data-review-status="${r.id}" data-status="${esc(r.status || 'visible')}">${hidden ? '恢复显示' : '隐藏'}</button>
+            <button class="adm-btn sm danger" type="button" data-review-delete="${r.id}">删除</button>
+          </div></td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="6" class="adm-empty-cell">当前筛选条件下没有评论。可切换商品 / 状态或清空关键词；前台买家在商品详情页发表评价后会实时出现在这里。</td></tr>'}</tbody>`;
+  }
+
+  $('revProduct').addEventListener('change', e => { reviewState.productId = e.target.value; renderReviewsAdmin(); });
+  $('revFlag').addEventListener('change', e => { reviewState.flag = e.target.value; renderReviewsAdmin(); });
+  let revKwTimer = null;
+  $('revKeyword').addEventListener('input', e => {
+    reviewState.keyword = e.target.value;
+    clearTimeout(revKwTimer);
+    revKwTimer = setTimeout(() => renderReviewsAdmin(), 240);
+  });
+  $('revRefreshBtn').addEventListener('click', async () => { await renderReviewsAdmin(); showToast('评论数据已刷新'); });
+  $('reviewTable').addEventListener('click', async e => {
+    const featBtn = e.target.closest('[data-review-feature]');
+    if (featBtn) {
+      const id = Number(featBtn.dataset.reviewFeature);
+      const want = featBtn.dataset.featured !== '1';
+      featBtn.disabled = true;
+      const res = await api('/reviews/' + id + '/feature', { method: 'POST', body: { featured: want } });
+      featBtn.disabled = false;
+      if (!res.ok) { showToast(res.error || '操作失败'); return; }
+      showToast(want ? '已设为精选评论，将在首页热门评论区展示' : '已取消精选');
+      await renderReviewsAdmin();
+      return;
+    }
+    const stBtn = e.target.closest('[data-review-status]');
+    if (stBtn) {
+      const id = Number(stBtn.dataset.reviewStatus);
+      const cur = stBtn.dataset.status === 'hidden' ? 'hidden' : 'visible';
+      const next = cur === 'hidden' ? 'visible' : 'hidden';
+      stBtn.disabled = true;
+      const res = await api('/reviews/' + id + '/status', { method: 'POST', body: { status: next } });
+      stBtn.disabled = false;
+      if (!res.ok) { showToast(res.error || '操作失败'); return; }
+      showToast(next === 'hidden' ? '评论已隐藏，前台详情页不再展示' : '评论已恢复显示');
+      await renderReviewsAdmin();
+      return;
+    }
+    const delBtn = e.target.closest('[data-review-delete]');
+    if (delBtn) {
+      const id = Number(delBtn.dataset.reviewDelete);
+      confirmModal({
+        title: '删除评论',
+        message: '确定删除这条评论吗？删除后前台商品详情页与首页热门评论区都将不再展示，且不可恢复。',
+        danger: true,
+        okText: '确认删除',
+        onConfirm: async () => {
+          const res = await api('/reviews/' + id, { method: 'DELETE' });
+          if (!res.ok) { showToast(res.error || '删除失败'); return; }
+          showToast('评论已删除');
+          await renderReviewsAdmin();
+        }
+      });
     }
   });
 

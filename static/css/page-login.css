@@ -270,3 +270,35 @@
   .demo-account strong { color: var(--ink-deep); font-weight: 700; }
   .demo-fill { flex-shrink: 0; border: 0; border-radius: 6px; padding: 5px 9px; background: var(--ink); color: #fff; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
   .demo-fill:hover { background: var(--ink-deep); }
+
+  /* ---------- 验证码 / 找回密码 / 短信登录 ---------- */
+  .auth-tabs { grid-template-columns: repeat(3, 1fr); }
+  .code-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+  .code-btn {
+    height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: 7px;
+    background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; white-space: nowrap;
+    transition: border-color .18s, background .18s, color .18s;
+  }
+  .code-btn:hover:not(:disabled) { border-color: var(--ink); background: #f8fbfa; }
+  .code-btn:disabled { color: #a7b2af; cursor: not-allowed; background: var(--field); }
+  .demo-code {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-top: 8px; padding: 7px 10px; border: 1px dashed #c4d2cf; border-radius: 7px;
+    background: #f8fbfa; color: #5e7370; font-size: 12px; line-height: 1.5;
+  }
+  .demo-code[hidden] { display: none !important; }
+  .demo-code strong { color: var(--ink-deep); letter-spacing: 2px; font-size: 14px; }
+  .form-msg { min-height: 16px; margin: 2px 0 6px; font-size: 12px; line-height: 1.5; color: #B42318; }
+  .form-msg.ok { color: #3F8A61; }
+  .form-msg.info { color: #4d6165; }
+  .forgot-panel {
+    margin-top: 14px; padding: 14px 14px 12px; border: 1px dashed #c4d2cf; border-radius: 9px;
+    background: #f8fbfa;
+  }
+  .forgot-panel[hidden] { display: none !important; }
+  .forgot-title { font-size: 12.5px; font-weight: 700; color: var(--ink-deep); margin-bottom: 10px; }
+  .forgot-panel .field { margin-bottom: 9px; }
+  .forgot-actions { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  .forgot-actions .demo-fill { height: 34px; padding: 0 16px; font-size: 12.5px; }
+  .forgot-cancel { border: 1px solid var(--line); background: #fff; color: #6d8280; border-radius: 6px; height: 34px; padding: 0 14px; font-size: 12px; }
+  .forgot-cancel:hover { border-color: #c3cbc8; color: var(--ink); }

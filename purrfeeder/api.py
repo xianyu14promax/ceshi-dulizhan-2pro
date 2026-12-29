@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 
 from flask import Blueprint, g, jsonify, request, session
 
@@ -9,6 +10,7 @@ from .services import (
     add_cart_item,
     apply_coupon,
     cart_summary,
+    category_rows,
     create_order,
     create_return,
     get_address,
@@ -61,8 +63,9 @@ def health():
 def products():
     conn = get_db()
     category = request.args.get("cat") or request.args.get("category") or "main"
-    if category not in ("main", "parts", "consumables"):
-        category = "main"
+    slugs = [c["slug"] for c in category_rows(conn)]
+    if category not in slugs:
+        category = "main" if "main" in slugs else (slugs[0] if slugs else "main")
     try:
         page = int(request.args.get("page", 1))
     except ValueError:
@@ -98,6 +101,49 @@ def product_detail(product_id: int):
     if not product:
         return _error("商品不存在", 404)
     return jsonify({"ok": True, "product": product})
+
+
+@bp.post("/products/<int:product_id>/reviews")
+def product_review_create(product_id: int):
+    """买家发表商品评价：作者身份强制取自登录 session，不信前端传入的 author。"""
+    conn = get_db()
+    user = _current_user(conn)
+    if not user:
+        return _error("请先登录后再发表评价", 401)
+    if user.get("status", "active") != "active":
+        return _error("账号已被禁用，无法发表评价", 403)
+    product = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
+    if not product:
+        return _error("商品不存在", 404)
+    if product.get("on_shelf", 1) in (0, False):
+        return _error("该商品已下架，无法评价", 400)
+    data = _payload()
+    try:
+        rating = int(data.get("rating", 5))
+    except (TypeError, ValueError):
+        return _error("评分必须是 1–5 的整数")
+    if rating < 1 or rating > 5:
+        return _error("评分必须是 1–5 的整数")
+    text = str(data.get("text") or data.get("content") or "").strip()
+    if not text:
+        return _error("请填写评价内容")
+    if len(text) > 1000:
+        return _error("评价内容不能超过 1000 字")
+    author = (user.get("name") or user.get("username") or "匿名买家").strip()
+    avatar = author[:1]
+    location = "认证买家"
+    addr = conn.execute("SELECT city, state FROM addresses WHERE user_id = ?", (user["id"],)).fetchone()
+    if addr and (addr.get("city") or addr.get("state")):
+        location = " · ".join([x for x in (addr.get("city"), addr.get("state")) if x])
+    row = conn.execute(
+        """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'visible')
+           RETURNING *""",
+        (product_id, author, avatar, location, float(rating), text, "已购用户"),
+    ).fetchone()
+    conn.commit()
+    review = dict(row)
+    return jsonify({"ok": True, "review": review}), 201
 
 
 # ---------------------------------------------------------------------------
@@ -198,7 +244,71 @@ def orders_create():
             })
         except ValueError:
             pass
-    return jsonify({"ok": True, "order": order, "cart": cart_summary(conn)}), 201
+    return jsonify({
+        "ok": True,
+        "order": order,
+        "orderNo": order["order_no"],
+        "total": order["total"],
+        "payStatus": order.get("pay_status", "paid"),
+        "cashierUrl": order.get("cashierUrl") or None,
+        "cart": cart_summary(conn),
+    }), 201
+
+
+@bp.post("/orders/<order_no>/cancel")
+def order_cancel(order_no: str):
+    """取消未支付订单：原子条件更新（unpaid → 已取消），仅首次成功时回补预扣库存。"""
+    conn = get_db()
+    uid = _uid()
+    order = conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone()
+    if not order:
+        return _error("订单不存在", 404)
+    if order.get("user_id") is not None:
+        if not uid or int(order["user_id"]) != int(uid):
+            return _error("无权操作该订单", 403)
+    else:
+        token = session.get("cart_token") or ""
+        if not token or order.get("session_key") != token:
+            return _error("无权操作该订单", 403)
+    pay_status = order.get("pay_status") or "paid"
+    if pay_status != "unpaid":
+        return _error("已支付订单不能直接取消，请前往「我的账户」申请售后退换", 400)
+    if (order.get("status") or "") == "已取消":
+        return jsonify({
+            "ok": True, "status": "已取消", "alreadyCancelled": True,
+            "message": "订单已取消，库存已释放",
+        })
+    now_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
+    try:
+        logs = json.loads(order.get("status_logs_json") or "[]")
+        if not isinstance(logs, list):
+            logs = []
+    except (TypeError, ValueError):
+        logs = []
+    logs.append({"status": "已取消", "time": now_text, "note": "买家取消未支付订单，已释放预扣库存"})
+    with conn:
+        cur = conn.execute(
+            """UPDATE orders SET status = '已取消', status_logs_json = ?
+               WHERE order_no = ? AND pay_status = 'unpaid' AND status <> '已取消'""",
+            (json.dumps(logs, ensure_ascii=False), order_no),
+        )
+        if cur.rowcount == 1:
+            items = conn.execute(
+                "SELECT product_id, variant, qty FROM order_items WHERE order_id = ?", (order["id"],)
+            ).fetchall()
+            for it in items:
+                conn.execute(
+                    "UPDATE products SET stock = stock + ? WHERE id = ?",
+                    (int(it["qty"]), it["product_id"]),
+                )
+                if it["product_id"] == 1 and (it.get("variant") or ""):
+                    conn.execute(
+                        "UPDATE product_variants SET stock = stock + ? WHERE product_id = 1 AND label = ?",
+                        (int(it["qty"]), it["variant"]),
+                    )
+    if cur.rowcount == 1:
+        return jsonify({"ok": True, "status": "已取消", "alreadyCancelled": False, "message": "订单已取消，库存已释放"})
+    return jsonify({"ok": True, "status": "已取消", "alreadyCancelled": True, "message": "订单已取消，库存已释放"})
 
 
 @bp.get("/orders")
@@ -258,7 +368,7 @@ def profile_save():
         return _error(str(exc))
     pay_pref = data.get("pay_pref")
     prefs = get_prefs(conn, user["id"])
-    if pay_pref in ("paypal", "stripe", "apple"):
+    if pay_pref in ("wechat", "alipay", "paypal", "stripe", "apple"):
         prefs = save_prefs(conn, user["id"], {"pay_pref": pay_pref})
     return jsonify({"ok": True, "address": address, "prefs": prefs})
 
@@ -316,7 +426,7 @@ def preferences_save():
         updates["privacy_mode"] = bool(data["privacy_mode"])
     if data.get("cookie_choice") in ("all", "essential", ""):
         updates["cookie_choice"] = data["cookie_choice"]
-    if data.get("pay_pref") in ("paypal", "stripe", "apple"):
+    if data.get("pay_pref") in ("wechat", "alipay", "paypal", "stripe", "apple"):
         updates["pay_pref"] = data["pay_pref"]
     if data.get("lang") in ("zh", "en"):
         updates["lang"] = data["lang"]

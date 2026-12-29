@@ -21,10 +21,118 @@
       const btn = e.target.closest('.thumb');
       if (!btn) return;
       heroImg.src = btn.dataset.src;
+      if (btn.dataset.alt) heroImg.alt = btn.dataset.alt;
       thumbs.querySelectorAll('.thumb').forEach(function (t) {
         t.classList.toggle('active', t === btn);
       });
       if (galleryVideoCta) galleryVideoCta.hidden = !btn.dataset.video;
+    });
+  }
+
+  /* ---------- 用户评价：星级选择 + 发表评价（无刷新插入，DOM 纯文本防 XSS） ---------- */
+  const reviewSubmit = document.getElementById('reviewSubmit');
+  if (reviewSubmit) {
+    let reviewRating = 5;
+    const pickBtns = Array.from(document.querySelectorAll('.star-pick'));
+    const pickLabel = document.getElementById('reviewStarLabel');
+    function paintStars(n) {
+      reviewRating = n;
+      pickBtns.forEach(function (b) {
+        const on = Number(b.dataset.star) <= n;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-checked', Number(b.dataset.star) === n ? 'true' : 'false');
+      });
+      if (pickLabel) pickLabel.textContent = n + ' 星';
+    }
+    pickBtns.forEach(function (b) {
+      b.addEventListener('click', function () { paintStars(Number(b.dataset.star) || 5); });
+    });
+    paintStars(5);
+
+    function buildReviewNode(rv) {
+      const item = document.createElement('article');
+      item.className = 'review-item';
+      item.dataset.reviewId = String(rv.id || '');
+      const top = document.createElement('div');
+      top.className = 'review-item-top';
+      const author = document.createElement('strong');
+      author.className = 'review-item-author';
+      author.textContent = rv.author || '我';
+      const stars = document.createElement('span');
+      stars.className = 'review-item-stars';
+      const rating = Number(rv.rating || reviewRating);
+      stars.setAttribute('aria-label', '评分 ' + rating + ' 分');
+      for (let i = 1; i <= 5; i += 1) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        if (rating >= i) svg.setAttribute('class', 'on');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z');
+        svg.appendChild(path);
+        stars.appendChild(svg);
+      }
+      top.appendChild(author);
+      top.appendChild(stars);
+      const p = document.createElement('p');
+      p.className = 'review-item-text';
+      p.textContent = rv.text || '';
+      const meta = document.createElement('div');
+      meta.className = 'review-item-meta';
+      meta.textContent = [rv.location, rv.variant_label, rv.created_at].filter(Boolean).join(' · ');
+      item.appendChild(top);
+      item.appendChild(p);
+      item.appendChild(meta);
+      return item;
+    }
+
+    reviewSubmit.addEventListener('click', async function () {
+      const msg = document.getElementById('reviewMsg');
+      const textEl = document.getElementById('reviewText');
+      const text = (textEl.value || '').trim();
+      if (msg) { msg.className = 'review-write-msg'; msg.textContent = ''; }
+      if (!text) {
+        if (msg) msg.textContent = '请填写评价内容';
+        textEl.focus();
+        return;
+      }
+      if (text.length > 1000) {
+        if (msg) msg.textContent = '评价最多 1000 字';
+        return;
+      }
+      const original = reviewSubmit.textContent;
+      reviewSubmit.disabled = true;
+      reviewSubmit.textContent = '提交中…';
+      try {
+        const data = await PF.api('/api/products/' + productId + '/reviews', {
+          method: 'POST',
+          body: { rating: reviewRating, text: text },
+        });
+        const rv = data.review || {};
+        const list = document.getElementById('reviewList');
+        if (list) {
+          const empty = document.getElementById('reviewEmpty');
+          if (empty) empty.remove();
+          list.insertBefore(buildReviewNode(rv), list.firstChild);
+          list.scrollTop = 0;
+        }
+        textEl.value = '';
+        if (msg) { msg.className = 'review-write-msg ok'; msg.textContent = '评价已发表'; }
+        PF.showToast('评价已发表');
+        PF.track('detail_review_submit', { product_id: productId, rating: reviewRating });
+      } catch (err) {
+        if (err.status === 401) {
+          if (msg) msg.textContent = '请先登录后再发表评价，正在跳转登录页…';
+          setTimeout(function () {
+            window.location.href = '/login?next=' + encodeURIComponent('/products/' + productId);
+          }, 700);
+        } else if (msg) {
+          msg.textContent = err.message || '发表失败，请稍后再试';
+        }
+      } finally {
+        reviewSubmit.disabled = false;
+        reviewSubmit.textContent = original;
+      }
     });
   }
 

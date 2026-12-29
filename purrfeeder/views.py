@@ -7,15 +7,20 @@ from flask import Blueprint, abort, g, redirect, render_template, request, sessi
 from .db import get_db
 from .i18n import get_text
 from .services import (
+    active_banners,
     cart_summary,
+    category_rows,
     featured_products,
     get_address,
     get_prefs,
     get_product,
     get_subscription,
+    hot_reviews,
     list_orders,
     list_products,
     list_returns,
+    order_public,
+    serialize_product,
 )
 
 bp = Blueprint("views", __name__)
@@ -87,17 +92,15 @@ def home():
     user = _user(conn)
     ctx = _common(conn, user)
     hot = featured_products(conn, _lang())
-    reviews = [
-        dict(r) for r in conn.execute(
-            "SELECT * FROM reviews WHERE product_id = 1 ORDER BY is_featured DESC, id"
-        ).fetchall()
-    ]
+    banners = active_banners(conn)
+    reviews = hot_reviews(conn, 6)
     sub = get_subscription(conn, user["email"] if user else None)
     return render_template(
         "home.html",
         active_page="home",
         page_title=ctx["t"]["home_title"],
         hot_products=hot,
+        banners=banners,
         reviews=reviews,
         subscription=sub,
         **ctx,
@@ -123,8 +126,10 @@ def products():
     lang = _lang()
 
     category = request.args.get("cat") or request.args.get("category") or "main"
-    if category not in ("main", "parts", "consumables"):
-        category = "main"
+    cats = category_rows(conn)
+    slugs = [c["slug"] for c in cats]
+    if category not in slugs:
+        category = "main" if "main" in slugs else (slugs[0] if slugs else "main")
     pet = request.args.get("pet", "全部")
     multi = request.args.get("multi", "全部")
     cap = request.args.get("cap", "全部")
@@ -167,9 +172,13 @@ def products():
     next_url = page_url(result["page"] + 1) if result["page"] < result["pages"] else None
 
     tabs = [
-        {"key": "main", "label": ctx["t"]["tab_main"], "url": _category_url("main", q, filters), "active": category == "main"},
-        {"key": "parts", "label": ctx["t"]["tab_parts"], "url": _category_url("parts", q, filters), "active": category == "parts"},
-        {"key": "consumables", "label": ctx["t"]["tab_consumables"], "url": _category_url("consumables", q, filters), "active": category == "consumables"},
+        {
+            "key": c["slug"],
+            "label": c["name_en"] if lang == "en" and c.get("name_en") else c["name"],
+            "url": _category_url(c["slug"], q, filters),
+            "active": category == c["slug"],
+        }
+        for c in cats
     ]
 
     # Sort arrow for initial server render
@@ -214,10 +223,27 @@ def product_detail(product_id: int):
         from .services import serialize_product
         addons = [serialize_product(r, _lang()) for r in rows]
 
+    # 多图：主图排第一，其余按 product_images.sort_order 排（去重与主图相同的 url）
+    gallery = [{
+        "url": product["img"],
+        "img_url": product["img_url"],
+        "alt": product["display_name"],
+    }]
+    for im in product["images"]:
+        if im["url"] == product["img"]:
+            continue
+        gallery.append({
+            "url": im["url"],
+            "img_url": im["img_url"],
+            "alt": im.get("alt") or product["display_name"],
+        })
+    cat_row = conn.execute("SELECT name FROM categories WHERE slug = ?", (product["category"],)).fetchone()
+    cat_name = cat_row["name"] if cat_row else "宠物用品"
+
     spec_items = [
         ("品牌", "PurrFeeder"),
         ("型号", "PF-01" if product_id == 1 else f"PF-{product_id:02d}"),
-        ("分类", {"main": "喂食器主机", "parts": "配件", "consumables": "耗材"}.get(product["category"], "宠物用品")),
+        ("分类", cat_name),
         ("适用宠物", product["pet"]),
         ("多宠/单宠", product["multi"]),
         ("容量档位", product["cap"]),
@@ -246,6 +272,7 @@ def product_detail(product_id: int):
         page_css="product_detail",
         page_title=f"{product['display_name']} · PurrFeeder",
         product=product,
+        gallery=gallery,
         addons=addons,
         spec_items=spec_items,
         colors=colors,
@@ -278,6 +305,50 @@ def cart():
         address=address,
         pay_pref=prefs["pay_pref"],
         upsell_products=upsell_products,
+        **ctx,
+    )
+
+
+@bp.get("/cashier")
+def cashier():
+    """模拟收银台：展示订单号/摘要/应付金额，前端自动调 /api/pay/prepay 并绘制模拟二维码。"""
+    conn = get_db()
+    user = _user(conn)
+    ctx = _common(conn, user)
+    order_no = (request.args.get("order_no") or "").strip()
+    order = None
+    error = ""
+    row = conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone() if order_no else None
+    if not order_no:
+        error = "缺少订单号"
+    elif not row:
+        error = "订单不存在"
+    else:
+        owned = False
+        if row.get("user_id") is not None:
+            owned = bool(user and int(row["user_id"]) == int(user["id"]))
+        else:
+            token = session.get("cart_token") or ""
+            owned = bool(token and row.get("session_key") == token)
+        if not owned:
+            error = "无权查看该订单，请使用下单账号登录后重试"
+        else:
+            order = order_public(conn, row)
+    cashier_ctx = {
+        "orderNo": order_no,
+        "order": order,
+        "error": error,
+        "user": ctx["current_user"],
+    }
+    return render_template(
+        "cashier.html",
+        active_page="cart",
+        page_css="cashier",
+        page_title="收银台 · PurrFeeder",
+        order=order,
+        order_no=order_no,
+        cashier_error=error,
+        cashier_ctx=cashier_ctx,
         **ctx,
     )
 

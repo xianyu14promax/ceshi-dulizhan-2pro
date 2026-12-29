@@ -31,6 +31,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7,
         JSON_AS_ASCII=False,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
+        # 模拟支付网关与商户之间约定的 HMAC-SHA256 签名密钥（演示值，可用环境变量覆盖）
+        PAY_NOTIFY_SECRET=os.environ.get("PAY_NOTIFY_SECRET") or "purrfeeder_demo_pay_secret_2026",
     )
     if test_config:
         app.config.update(test_config)
@@ -78,11 +80,13 @@ def create_app(test_config: dict | None = None) -> Flask:
     from .admin_api import bp as admin_api_bp
     from .api import bp as api_bp
     from .auth import bp as auth_bp
+    from .pay import bp as pay_bp
     from .views import bp as views_bp
 
     app.register_blueprint(views_bp)
     app.register_blueprint(api_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(pay_bp)
     app.register_blueprint(admin_api_bp)
 
     @app.errorhandler(404)

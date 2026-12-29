@@ -1,0 +1,100 @@
+@import url('/static/css/page-cart.css');
+
+/* ---------- 模拟收银台（沿用 cart 页配色与头部样式） ---------- */
+.cashier-page { max-width: 1080px; }
+.cashier-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+.cashier-card { padding: 20px 22px 22px; }
+.cashier-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.cashier-no { font-size: 12.5px; color: #6d8280; }
+.cashier-no span { color: var(--ink-deep); font-weight: 700; letter-spacing: .4px; }
+.cashier-items { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 6px; }
+.cashier-items span {
+  font-size: 11.5px; color: #5e7370; background: #f8fbfa;
+  border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px;
+}
+.cashier-amount { text-align: right; flex-shrink: 0; }
+.cashier-amount small { display: block; font-size: 11px; color: #8c9794; margin-bottom: 2px; }
+.cashier-amount strong { font-size: 26px; color: var(--ink-deep); font-weight: 800; letter-spacing: .3px; }
+
+.cashier-channels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.cashier-channel {
+  height: 44px; border: 1px solid var(--line); border-radius: 9px;
+  background: #fff; color: #4d6165; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  transition: all .18s;
+}
+.cashier-channel:hover { border-color: #c3cbc8; }
+.cashier-channel.active.wechat { border-color: #07C160; color: #078a47; background: #f2fbf5; box-shadow: 0 0 0 2px rgba(7, 193, 96, .12); }
+.cashier-channel.active.alipay { border-color: #1677FF; color: #1257c4; background: #f2f7ff; box-shadow: 0 0 0 2px rgba(22, 119, 255, .12); }
+
+.cashier-qr-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+#cashierQr {
+  width: 250px; height: 250px; border-radius: 12px;
+  border: 1px solid var(--line); background: #fff; padding: 6px;
+  box-shadow: 0 6px 18px rgba(55, 90, 96, .08);
+}
+.cashier-qr-note { font-size: 11.5px; color: #8c9794; }
+.cashier-prepay {
+  margin: 12px auto 0; max-width: 420px; text-align: center;
+  font-size: 11.5px; color: #5e7370; line-height: 1.6; word-break: break-all;
+}
+.cashier-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+.cashier-pay-btn {
+  height: 42px; padding: 0 20px; border: 0; border-radius: 8px;
+  background: var(--ink); color: #fff; font-size: 13.5px; font-weight: 700; cursor: pointer;
+  transition: background .2s;
+}
+.cashier-pay-btn:hover:not(:disabled) { background: var(--ink-deep); }
+.cashier-pay-btn:disabled { opacity: .55; cursor: not-allowed; }
+.cashier-cancel-btn {
+  height: 42px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px;
+  background: #fff; color: #6d8280; font-size: 13px; cursor: pointer;
+}
+.cashier-cancel-btn:hover:not(:disabled) { border-color: #c3cbc8; color: var(--ink); }
+.cashier-cancel-btn:disabled { opacity: .55; cursor: not-allowed; }
+.cashier-status { min-height: 20px; margin-top: 12px; text-align: center; font-size: 12px; line-height: 1.5; color: #8c9794; }
+.cashier-status.err { color: #B42318; }
+.cashier-status.ok { color: #3F8A61; }
+.cashier-status.info { color: #5e7370; }
+
+.cashier-result { text-align: center; padding: 30px 10px 22px; }
+.cashier-result[hidden] { display: none !important; }
+.cashier-icon {
+  width: 52px; height: 52px; margin: 0 auto 12px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px; font-weight: 700; color: #fff; background: var(--ink);
+}
+.cashier-result.paid .cashier-icon { background: #3F8A61; }
+.cashier-result.cancelled .cashier-icon { background: #9aa29d; }
+.cashier-result.err .cashier-icon { background: #B42318; }
+.cashier-result h3 { font-size: 18px; color: var(--ink-deep); margin-bottom: 6px; }
+.cashier-result p { font-size: 12.5px; color: #6d8280; margin-bottom: 16px; line-height: 1.7; }
+
+.cashier-side { padding: 18px 20px 20px; }
+.cashier-side h3 { font-size: 14px; color: var(--ink-deep); margin-bottom: 10px; }
+.cashier-side p { font-size: 12px; color: #667774; line-height: 1.8; }
+.cashier-side ol { margin: 8px 0 10px 18px; font-size: 12px; color: #667774; line-height: 1.9; }
+.cashier-side code { font-size: 11px; background: #f8fbfa; border: 1px solid var(--line); border-radius: 4px; padding: 1px 4px; color: var(--ink-deep); }
+.cashier-side-note { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); color: #8c9794 !important; font-size: 11.5px !important; }
+
+@media (max-width: 860px) {
+  .cashier-grid { grid-template-columns: 1fr; }
+  .cashier-head { flex-direction: column; }
+  .cashier-amount { text-align: left; }
+}
+@media (max-width: 560px) {
+  .cashier-card { padding: 16px; }
+  #cashierQr { width: 220px; height: 220px; }
+}

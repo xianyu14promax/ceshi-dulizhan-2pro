@@ -16,17 +16,17 @@
     <!-- ================= 左列 ================= -->
     <div class="col-left">
       <div class="gallery" id="gallery">
-        <img id="heroImg" src="{{ product.images[0].img_url if product.images else product.img_url }}" alt="{{ product.display_name }}">
+        <img id="heroImg" src="{{ gallery[0].img_url if gallery else product.img_url }}" alt="{{ product.display_name }}">
         {% if product.id == 1 %}
         <button class="gallery-video-cta" id="galleryVideoCta" type="button" hidden>▶ 播放防卡粮慢动作</button>
         {% endif %}
-        {% if product.images|length > 1 %}
+        {% if gallery|length > 1 %}
         <div class="thumbs" id="thumbs">
-          {% for im in product.images %}
+          {% for im in gallery %}
             {% if product.id == 1 and loop.last %}
             <button class="thumb thumb-video" type="button" data-src="{{ im.img_url }}" data-video="1" aria-label="查看防卡粮慢动作视频">▶ 视频</button>
             {% else %}
-            <button class="thumb {{ 'active' if loop.first else '' }}" type="button" data-src="{{ im.img_url }}" aria-label="查看图片 {{ loop.index }}">
+            <button class="thumb {{ 'active' if loop.first else '' }}" type="button" data-src="{{ im.img_url }}" data-alt="{{ im.alt }}" aria-label="查看图片 {{ loop.index }}">
               <img src="{{ im.img_url }}" alt="{{ im.alt }}">
             </button>
             {% endif %}
@@ -225,17 +225,46 @@
         </div>
         {% endif %}
 
-        {% if product.reviews %}
-        <div class="card review-card">
-          <h3>用户评价</h3>
-          <div class="review-stars">
-            {% for _ in range(5) %}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
-            <b>{{ '%.1f'|format(product.rating) }} / 5</b>
+        <div class="card review-card" id="reviewCard">
+          <div class="review-head">
+            <h3>用户评价</h3>
+            <div class="review-stars">
+              {% for _ in range(5) %}<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
+              <b>{{ '%.1f'|format(product.rating) }} / 5</b>
+            </div>
           </div>
-          <p class="review-text">“{{ product.reviews[0].text }}”</p>
-          <div class="review-author-line">{{ product.reviews[0].author }} · {{ product.reviews[0].location }} · {{ product.reviews[0].variant_label }}</div>
+          <div class="review-list" id="reviewList">
+            {% for rv in product.reviews %}
+            <article class="review-item" data-review-id="{{ rv.id }}">
+              <div class="review-item-top">
+                <strong class="review-item-author">{{ rv.author }}</strong>
+                <span class="review-item-stars" aria-label="评分 {{ rv.rating }} 分">
+                  {% for i in range(1, 6) %}<svg class="{{ 'on' if rv.rating >= i else '' }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
+                </span>
+              </div>
+              <p class="review-item-text">{{ rv.text }}</p>
+              <div class="review-item-meta">{{ rv.location }}{% if rv.variant_label %} · {{ rv.variant_label }}{% endif %} · {{ rv.created_at }}</div>
+            </article>
+            {% else %}
+            <p class="review-empty" id="reviewEmpty">还没有评价，来做第一个评价的人吧。</p>
+            {% endfor %}
+          </div>
+          <div class="review-write">
+            <h4>发表评价</h4>
+            <div class="review-star-pick" id="reviewStarPick" role="radiogroup" aria-label="选择评分">
+              {% for i in range(1, 6) %}<button type="button" class="star-pick{{ ' active' if i == 5 else '' }}" data-star="{{ i }}" role="radio" aria-checked="{{ 'true' if i == 5 else 'false' }}" aria-label="{{ i }} 星">★</button>{% endfor %}
+              <span class="star-pick-label" id="reviewStarLabel">5 星</span>
+            </div>
+            <textarea id="reviewText" rows="3" maxlength="1000" placeholder="说说你的使用体验（最多 1000 字）"></textarea>
+            <div class="review-write-row">
+              <span class="review-write-msg" id="reviewMsg" role="status" aria-live="polite"></span>
+              <button type="button" class="review-submit" id="reviewSubmit">发表评价</button>
+            </div>
+            {% if not current_user %}
+            <p class="review-login-hint">发表评价前请先登录：<a href="/login?next=/products/{{ product.id }}">去登录</a></p>
+            {% endif %}
+          </div>
         </div>
-        {% endif %}
 
         <div class="card faq-list">
           <h3>常见问题</h3>
