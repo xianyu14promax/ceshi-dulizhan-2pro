@@ -37,7 +37,7 @@ class AdminApiTestCase(unittest.TestCase):
         self.assertEqual(resp.status_code, 201, resp.get_data(as_text=True))
         return resp.get_json()
 
-    def place_order(self, client, items, coupon="", email="buyer@example.com"):
+    def place_order(self, client, items, coupon="", email="buyer@example.com", pay=True):
         for pid, variant, qty in items:
             r = client.post("/api/cart/items", json={"product_id": pid, "variant": variant, "qty": qty})
             self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
@@ -50,7 +50,22 @@ class AdminApiTestCase(unittest.TestCase):
             "fAddr": "123 Cat Street", "payment_method": "paypal",
         })
         self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
-        return r.get_json()
+        body = r.get_json()
+        order_no = body["order"]["order_no"]
+        if pay:
+            pre = client.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "paypal"})
+            self.assertEqual(pre.status_code, 200, pre.get_data(as_text=True))
+            p = pre.get_json()
+            rpay = client.post("/api/pay/notify", json={
+                "prepay_id": p["prepayId"], "order_no": p["orderNo"], "amount": p["amount"],
+                "channel": p["channel"], "timestamp": p["timestamp"], "sign": p["sign"],
+                "trade_no": p["tradeNo"],
+            })
+            self.assertEqual(rpay.status_code, 200, rpay.get_data(as_text=True))
+            self.assertTrue(rpay.get_json()["firstPaid"])
+            orders = client.get("/api/orders").get_json()["orders"]
+            body["order"] = next(o for o in orders if o["order_no"] == order_no)
+        return body
 
     # ------------------------------------------------------------------ tests
     def test_migrations_add_columns(self) -> None:
@@ -195,7 +210,7 @@ class AdminApiTestCase(unittest.TestCase):
         order = self.place_order(self.buyer, [(1, "深青绿 · 3L", 1), (16, "加价购", 1)], coupon="PURR10")["order"]
         order_no = order["order_no"]
         self.assertAlmostEqual(float(order["total"]), 106.20, places=2)
-        self.assertEqual([l["status"] for l in order["status_logs"]], ["已下单"])
+        self.assertEqual([l["status"] for l in order["status_logs"]], ["待付款", "已下单"])
 
         self.admin_login()
         listing = self.admin.get("/api/admin/orders?status=0").get_json()
@@ -215,7 +230,7 @@ class AdminApiTestCase(unittest.TestCase):
         # 已发货改单号不重复写日志
         r = self.admin.post(f"/api/admin/orders/{order_no}/ship", json={"trackingNo": "PF20261229NEW", "carrier": "FedEx"})
         self.assertEqual(r.get_json()["message"], "物流单号已更新")
-        self.assertEqual([l["status"] for l in r.get_json()["order"]["statusLogs"]], ["已下单", "已发货"])
+        self.assertEqual([l["status"] for l in r.get_json()["order"]["statusLogs"]], ["待付款", "已下单", "已发货"])
         # 不能跳级
         r = self.admin.post(f"/api/admin/orders/{order_no}/status", json={"statusIndex": 3})
         self.assertEqual(r.status_code, 400)
@@ -224,7 +239,7 @@ class AdminApiTestCase(unittest.TestCase):
         self.assertEqual(r.get_json()["order"]["status"], "运输中")
         r = self.admin.post(f"/api/admin/orders/{order_no}/status", json={"statusIndex": 3})
         self.assertEqual(r.get_json()["order"]["status"], "已签收")
-        self.assertEqual([l["status"] for l in r.get_json()["order"]["statusLogs"]], ["已下单", "已发货", "运输中", "已签收"])
+        self.assertEqual([l["status"] for l in r.get_json()["order"]["statusLogs"]], ["待付款", "已下单", "已发货", "运输中", "已签收"])
         account_html = self.buyer.get("/account").get_data(as_text=True)
         self.assertIn("PF20261229NEW", account_html)
         self.assertIn("已签收", account_html)
@@ -234,6 +249,15 @@ class AdminApiTestCase(unittest.TestCase):
         # 已签收后不能更推进
         r = self.admin.post(f"/api/admin/orders/{order_no}/status", json={"statusIndex": 3})
         self.assertEqual(r.status_code, 400)
+
+    def test_unpaid_order_cannot_ship(self) -> None:
+        self.register_buyer()
+        order = self.place_order(self.buyer, [(1, "深青绿 · 3L", 1)], pay=False)["order"]
+        self.assertEqual(order["pay_status"], "unpaid")
+        self.admin_login()
+        r = self.admin.post(f"/api/admin/orders/{order['order_no']}/ship", json={"trackingNo": "X", "carrier": "DHL"})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("尚未付款", r.get_json()["error"])
 
     def test_return_review_reject_refund(self) -> None:
         self.register_buyer()

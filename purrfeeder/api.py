@@ -7,6 +7,7 @@ from flask import Blueprint, g, jsonify, request, session
 
 from .db import get_db
 from .services import (
+    _localize_review,
     add_cart_item,
     apply_coupon,
     cart_summary,
@@ -142,7 +143,7 @@ def product_review_create(product_id: int):
         (product_id, author, avatar, location, float(rating), text, "已购用户"),
     ).fetchone()
     conn.commit()
-    review = dict(row)
+    review = _localize_review(dict(row), getattr(g, "lang", "zh"))
     return jsonify({"ok": True, "review": review}), 201
 
 

@@ -12,7 +12,7 @@ from tests.pg_support import reset_database, test_database_url
 PAY_SECRET = "purrfeeder_demo_pay_secret_2026"
 
 
-def _hmac_sign(prepay_id: str, order_no: str, amount: float, channel: str, timestamp: str, secret: str = PAY_SECRET) -> str:
+def _hmac_sign(prepay_id: str, order_no: str, amount: float, channel: str, timestamp: str, secret: str) -> str:
     raw = f"prepay_id={prepay_id}&order_no={order_no}&amount={float(amount):.2f}&channel={channel}&timestamp={timestamp}"
     return hmac.new(secret.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -83,7 +83,11 @@ class Step2FeaturesTestCase(unittest.TestCase):
         # 参数校验
         self.assertEqual(self.send_code(self.buyer, "not-an-email").status_code, 400)
         self.assertEqual(self.buyer.post("/api/auth/send-code", json={"email": "a@b.com", "purpose": "bad"}).status_code, 400)
-        self.assertEqual(self.send_code(self.buyer, "nobody@example.com", "reset").status_code, 404)
+        nobody = self.send_code(self.buyer, "nobody@example.com", "reset")
+        self.assertEqual(nobody.status_code, 200)
+        nb = nobody.get_json()
+        self.assertFalse(nb.get("devCode"))
+        self.assertFalse(nb.get("codeInConsole"))
 
         email = "newuser@example.com"
         r = self.send_code(self.buyer, email, "register")
@@ -418,7 +422,8 @@ class Step2FeaturesTestCase(unittest.TestCase):
         self.register_buyer(email="otherpay@example.com", name="别人", client=other)
         self.assertEqual(other.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "wechat"}).status_code, 403)
         self.assertEqual(self.guest.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "wechat"}).status_code, 403)
-        self.assertEqual(self.buyer.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "paypal"}).status_code, 400)
+        self.assertEqual(self.buyer.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "paypal"}).status_code, 200)
+        self.assertEqual(self.buyer.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "stripe"}).status_code, 400)
 
         # 预支付
         r = self.buyer.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "wechat"})
@@ -446,7 +451,7 @@ class Step2FeaturesTestCase(unittest.TestCase):
         tampered = {
             "prepay_id": pre["prepayId"], "order_no": order_no, "amount": tampered_amount,
             "channel": "wechat", "timestamp": tampered_ts,
-            "sign": _hmac_sign(pre["prepayId"], order_no, tampered_amount, "wechat", tampered_ts),
+            "sign": _hmac_sign(pre["prepayId"], order_no, tampered_amount, "wechat", tampered_ts, secret=self.app.config["PAY_NOTIFY_SECRET"]),
             "trade_no": pre["tradeNo"],
         }
         r = self.guest.post("/api/pay/notify", json=tampered)

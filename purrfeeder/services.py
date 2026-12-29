@@ -7,18 +7,51 @@ import uuid
 from datetime import date
 from urllib.parse import quote
 
-from flask import session
+from flask import has_request_context, g, session
 
-# 支付方式：wechat / alipay 走「下单预扣库存 → 收银台模拟扫码 → 支付回调核销」状态机；
-# paypal / stripe / apple 保留第一步的旧流程（下单即视为已支付，用于回归兼容）。
+from .i18n import tr_color, tr_variant_label
+
+# 支付方式白名单：wechat / alipay / paypal 统一走「下单待付款 → 收银台模拟扫码 → 支付回调核销」状态机
 PAY_NAMES = {
     "wechat": "微信支付",
     "alipay": "支付宝支付",
     "paypal": "PayPal",
-    "stripe": "Stripe",
-    "apple": "Apple Pay",
 }
-SIMULATED_PAY_CHANNELS = ("wechat", "alipay")
+PAY_NAMES_EN = {"wechat": "WeChat Pay", "alipay": "Alipay", "paypal": "PayPal"}
+PAY_CHANNEL_NAMES_EN = {"wechat": "WeChat Pay", "alipay": "Alipay", "paypal": "PayPal", "": ""}
+STATUS_EN = {
+    "待付款": "Pending payment",
+    "已下单": "Order placed",
+    "待发货": "Processing",
+    "已发货": "Shipped",
+    "运输中": "In transit",
+    "已签收": "Delivered",
+    "已取消": "Cancelled",
+    "已退款": "Refunded",
+}
+RETURN_TYPE_EN = {"退货": "Return", "换货": "Exchange", "保修": "Warranty"}
+RETURN_STATUS_EN = {"待审核": "Pending", "已通过": "Approved", "已驳回": "Rejected", "已退款": "Refunded"}
+REVIEW_AUTHOR_EN = {
+    "陈小姐": "Ms. Chen",
+    "林先生": "Mr. Lin",
+    "周女士": "Ms. Zhou",
+    "王女士": "Ms. Wang",
+    "李先生": "Mr. Li",
+}
+
+
+def current_lang() -> str:
+    try:
+        if has_request_context():
+            return getattr(g, "lang", "zh")
+    except Exception:
+        pass
+    return "zh"
+
+
+def _ascii_only(text: str) -> bool:
+    return not any("\u4e00" <= ch <= "\u9fff" for ch in text or "")
+SIMULATED_PAY_CHANNELS = ("wechat", "alipay", "paypal")
 PAY_CHANNEL_NAMES = {"wechat": "微信支付", "alipay": "支付宝支付", "paypal": "PayPal", "": ""}
 STEP_NAMES = ["已下单", "已发货", "运输中", "已签收"]
 RETURN_TYPES = ("退货", "换货", "保修")
@@ -41,11 +74,44 @@ def img_url(path: str) -> str:
 def serialize_product(row, lang: str = "zh") -> dict:
     p = dict(row)
     p["display_name"] = p["name_en"] if lang == "en" and p.get("name_en") else p["name"]
+    if lang == "en":
+        p["display_description"] = p.get("description_en") or p.get("description") or ""
+        p["display_badge"] = p.get("badge_en") or p.get("badge") or ""
+        p["display_tag"] = p.get("tag_en") or p.get("tag") or ""
+    else:
+        p["display_description"] = p.get("description") or ""
+        p["display_badge"] = p.get("badge") or ""
+        p["display_tag"] = p.get("tag") or ""
     p["img_url"] = img_url(p["img"])
     p["price_display"] = f"${p['price']:.2f}"
     p["origin_display"] = f"${p['origin_price']:.2f}" if p.get("origin_price") else ""
     p["url"] = f"/products/{p['id']}"
     return p
+
+
+def _localize_review(d: dict, lang: str = "zh") -> dict:
+    author = d.get("author") or ""
+    if lang == "en":
+        display_author = REVIEW_AUTHOR_EN.get(author, author if _ascii_only(author) else "Pet Parent")
+        d["display_author"] = display_author or "Pet Parent"
+        d["display_avatar"] = d["display_author"][:1] or "P"
+        d["display_text"] = d.get("text_en") if (d.get("text_en") or "").strip() else (d.get("text") or "")
+        loc_en = (d.get("location_en") or "").strip()
+        if not loc_en:
+            loc = (d.get("location") or "").strip()
+            loc_en = "Verified Buyer" if loc == "认证买家" else (loc if _ascii_only(loc) else "")
+        d["display_location"] = loc_en
+        if d.get("product_name"):
+            d["display_product_name"] = d.get("product_name_en") or d.get("product_name") or ""
+    else:
+        d["display_author"] = author
+        d["display_avatar"] = d.get("avatar") or (author[:1] if author else "用")
+        d["display_text"] = d.get("text") or ""
+        d["display_location"] = d.get("location") or ""
+        if d.get("product_name"):
+            d["display_product_name"] = d.get("product_name") or ""
+    d["display_variant_label"] = tr_variant_label(d.get("variant_label") or "", lang)
+    return d
 
 
 def list_products(
@@ -133,7 +199,7 @@ def get_product(conn, product_id: int, lang: str = "zh") -> dict | None:
         ).fetchall()
     ]
     p["reviews"] = [
-        dict(r) for r in conn.execute(
+        _localize_review(dict(r), lang) for r in conn.execute(
             "SELECT * FROM reviews WHERE product_id = ? AND status = 'visible' ORDER BY is_featured DESC, id DESC",
             (product_id,),
         ).fetchall()
@@ -174,7 +240,21 @@ def safe_link(url: str) -> str:
     return "/products"
 
 
-def active_banners(conn) -> list[dict]:
+def sync_color_map(conn) -> None:
+    """从 product_variants 收集全部颜色名，确保英文模式颜色翻译表完整。"""
+    from .i18n import ZH_TO_EN_COLOR
+
+    try:
+        rows = conn.execute("SELECT DISTINCT color FROM product_variants WHERE color <> ''").fetchall()
+    except Exception:
+        return
+    for r in rows:
+        color = r["color"] if hasattr(r, "keys") else r[0]
+        if color and color not in ZH_TO_EN_COLOR:
+            ZH_TO_EN_COLOR[color] = f"Custom Color" if any("\u4e00" <= ch <= "\u9fff" for ch in color) else color
+
+
+def active_banners(conn, lang: str = "zh") -> list[dict]:
     rows = conn.execute(
         "SELECT * FROM banners WHERE enabled = 1 ORDER BY sort_order ASC, id ASC"
     ).fetchall()
@@ -183,32 +263,48 @@ def active_banners(conn) -> list[dict]:
         b = dict(r)
         b["img_url"] = img_url(b["image"])
         b["link_url"] = safe_link(b["link_url"])
-        title = (b.get("title") or "").replace("\r\n", "\n")
-        subtitle = (b.get("subtitle") or "").replace("\r\n", "\n")
+        if lang == "en":
+            title = (b.get("title_en") or "").strip() or (b.get("title") or "")
+            subtitle = (b.get("subtitle_en") or "").strip() or (b.get("subtitle") or "")
+        else:
+            title = b.get("title") or ""
+            subtitle = b.get("subtitle") or ""
+        title = title.replace("\r\n", "\n")
+        subtitle = subtitle.replace("\r\n", "\n")
         b["title_lines"] = [line for line in title.split("\n")] if title else []
         b["subtitle_lines"] = [line for line in subtitle.split("\n")] if subtitle else []
         out.append(b)
     if not out:
         # 全部停用/删光时首页回退默认静态首屏（home-hero.jpg），不报错
+        if lang == "en":
+            title = "Multi-pet home,\nfinally know how much each one eats"
+            subtitle = "AI recognizes each pet,\nlogs intake remotely"
+            lines = ["Multi-pet home,", "finally know how much each one eats"]
+            sub_lines = ["AI recognizes each pet,", "logs intake remotely"]
+        else:
+            title = "多宠家庭，\n终于知道每只吃了多少"
+            subtitle = "AI 识别每只宠物，\n远程记录进食量"
+            lines = ["多宠家庭，", "终于知道每只吃了多少"]
+            sub_lines = ["AI 识别每只宠物，", "远程记录进食量"]
         out.append({
             "id": 0,
-            "title": "多宠家庭，\n终于知道每只吃了多少",
-            "subtitle": "AI 识别每只宠物，\n远程记录进食量",
+            "title": title,
+            "subtitle": subtitle,
             "image": "images/home-hero.jpg",
             "img_url": img_url("images/home-hero.jpg"),
             "link_url": "/products",
             "sort_order": 0,
             "enabled": 1,
-            "title_lines": ["多宠家庭，", "终于知道每只吃了多少"],
-            "subtitle_lines": ["AI 识别每只宠物，", "远程记录进食量"],
+            "title_lines": lines,
+            "subtitle_lines": sub_lines,
             "is_fallback": True,
         })
     return out
 
 
-def hot_reviews(conn, limit: int = 6) -> list[dict]:
+def hot_reviews(conn, limit: int = 6, lang: str = "zh") -> list[dict]:
     rows = conn.execute(
-        """SELECT r.*, p.name AS product_name, p.img AS product_img
+        """SELECT r.*, p.name AS product_name, p.name_en AS product_name_en, p.img AS product_img
            FROM reviews r JOIN products p ON p.id = r.product_id
            WHERE r.is_featured = 1 AND r.status = 'visible' AND p.on_shelf = 1
            ORDER BY r.id DESC LIMIT ?""",
@@ -216,7 +312,7 @@ def hot_reviews(conn, limit: int = 6) -> list[dict]:
     ).fetchall()
     out = []
     for r in rows:
-        d = dict(r)
+        d = _localize_review(dict(r), lang)
         d["img_url"] = img_url(d.get("product_img") or "")
         d["product_url"] = f"/products/{d['product_id']}"
         out.append(d)
@@ -302,6 +398,7 @@ def cart_summary(conn) -> dict:
            WHERE ci.cart_id = ? ORDER BY ci.id""",
         (cart["id"],),
     ).fetchall()
+    lang = current_lang()
     items = []
     subtotal = 0.0
     count = 0
@@ -314,7 +411,9 @@ def cart_summary(conn) -> dict:
             "product_id": r["product_id"],
             "name": r["name"],
             "name_en": r["name_en"],
+            "display_name": r["name_en"] if lang == "en" and r.get("name_en") else r["name"],
             "variant": r["variant"],
+            "display_variant": tr_variant_label(r["variant"], lang),
             "qty": r["qty"],
             "price": money(r["price"]),
             "line_total": line_total,
@@ -518,14 +617,20 @@ def _order_no(conn) -> str:
 
 def order_public(conn, row) -> dict:
     o = dict(row)
+    lang = current_lang()
     o["items"] = [
         dict(r) for r in conn.execute(
-            "SELECT * FROM order_items WHERE order_id = ? ORDER BY id", (o["id"],)
+            """SELECT oi.*, p.name_en AS product_name_en
+               FROM order_items oi LEFT JOIN products p ON p.id = oi.product_id
+               WHERE oi.order_id = ? ORDER BY oi.id""",
+            (o["id"],),
         ).fetchall()
     ]
     for it in o["items"]:
         it["img_url"] = img_url(it["img"])
         it["line_total"] = money(it["price"] * it["qty"])
+        it["display_name"] = it.get("product_name_en") if (lang == "en" and it.get("product_name_en")) else it.get("name", "")
+        it["display_variant"] = tr_variant_label(it.get("variant") or "", lang)
     o["status_index"] = max(0, min(3, int(o.get("status_index") or 0)))
     base_status = STEP_NAMES[o["status_index"]]
     o["fulfillment_status"] = base_status
@@ -550,6 +655,18 @@ def order_public(conn, row) -> dict:
     else:
         o["status"] = base_status
     o["cashierUrl"] = f"/cashier?order_no={o['order_no']}" if o["unpaid"] else ""
+    raw_payment_name = o.get("payment_name") or PAY_NAMES.get(o.get("payment_method") or "", o.get("payment_method") or "")
+    o["display_payment_name"] = (
+        PAY_NAMES_EN.get(o.get("payment_method") or "", raw_payment_name)
+        if lang == "en"
+        else raw_payment_name
+    )
+    o["display_pay_channel_name"] = (
+        PAY_CHANNEL_NAMES_EN.get(o["pay_channel"], o["pay_channel"] or "")
+        if lang == "en"
+        else o["pay_channel_name"]
+    )
+    o["display_status"] = STATUS_EN.get(o["status"], o["status"]) if lang == "en" else o["status"]
     if not o.get("tracking_no") and o["status_index"] >= 1:
         digits = re.sub(r"\D", "", o["order_no"])
         o["tracking_no"] = "PFTRK" + digits
@@ -606,9 +723,9 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
         raise ValueError("电话格式不正确")
     if data["country"] not in ("美国", "加拿大"):
         raise ValueError("目前仅支持美国与加拿大地址")
-    payment = str(payload.get("payment_method", "paypal"))
-    if payment not in PAY_NAMES:
-        raise ValueError("请选择有效的支付方式")
+    payment = str(payload.get("payment_method") if payload.get("payment_method") not in (None, "") else payload.get("paymentMethod", "")).strip().lower()
+    if payment not in SIMULATED_PAY_CHANNELS:
+        raise ValueError("请选择有效的支付方式（微信支付、支付宝或 PayPal）")
 
     summary = cart_summary(conn)
     if not summary["items"]:
@@ -623,15 +740,12 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
     session_key = session.get("cart_token", "") or str(cart.get("session_key") or "")
     visitor_id = _order_visitor_id(payload, user_id, session_key, order_no)
     tracking_no = ""
-    # wechat / alipay：模拟支付状态机（下单待付款 + 预扣库存，销量与优惠码核销留到支付回调）
-    simulated = payment in SIMULATED_PAY_CHANNELS
+    # 三种支付方式：统一下待付款单 + 预扣库存，销量/优惠码核销/支付事件留到支付回调
     now_text = time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())
-    order_status = "待付款" if simulated else "已下单"
-    pay_status = "unpaid" if simulated else "paid"
-    paid_at = "" if simulated else now_text
-    first_log = {"status": order_status, "time": now_text}
-    if simulated:
-        first_log["note"] = "已提交订单，待支付"
+    order_status = "待付款"
+    pay_status = "unpaid"
+    paid_at = ""
+    first_log = {"status": order_status, "time": now_text, "note": "已提交订单，待支付"}
     try:
         with conn:
             cur = conn.execute(
@@ -679,33 +793,8 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     (order_id, it["product_id"], it["name"], it["variant"], it["price"], it["qty"], it["img"]),
                 )
-            # 旧支付方式（paypal/stripe/apple）在下单时核销优惠码；
-            # wechat/alipay 的优惠码 used_count 只在首次支付成功回调时核销（见 purrfeeder/pay.py）
-            if summary["coupon"] and not simulated:
-                cur_coupon = conn.execute(
-                    """UPDATE coupons SET used_count = used_count + 1
-                       WHERE code = ? AND active = 1 AND (max_uses = 0 OR used_count < max_uses)""",
-                    (summary["coupon"]["code"],),
-                )
-                if cur_coupon.rowcount != 1:
-                    raise ValueError("优惠码已失效或被领完，请刷新购物车后重试")
             conn.execute("DELETE FROM cart_items WHERE cart_id = ?", (cart["id"],))
             conn.execute("UPDATE carts SET coupon_code = '' WHERE id = ?", (cart["id"],))
-            if not simulated:
-                # 旧流程（PayPal/Stripe/Apple Pay）下单即视为已支付：同事务写入一条真实 purchase 事件，
-                # 供看板按独立访客统计支付转化率。
-                purchase_payload = {
-                    "vid": visitor_id,
-                    "order_no": order_no,
-                    "value": money(summary["total"]),
-                    "payment_type": payment,
-                    "payment_name": PAY_NAMES[payment],
-                    "source": "order_create",
-                }
-                conn.execute(
-                    "INSERT INTO events(event, payload) VALUES (?, ?)",
-                    ("purchase", json.dumps(purchase_payload, ensure_ascii=False)),
-                )
     except Exception:
         raise
 
@@ -713,7 +802,7 @@ def create_order(conn, payload: dict, user_id: int | None) -> dict:
     order = order_public(conn, row)
     order["tracking_no"] = tracking_no
     order["orderNo"] = order_no
-    order["cashierUrl"] = f"/cashier?order_no={order_no}" if simulated else ""
+    order["cashierUrl"] = f"/cashier?order_no={order_no}"
     return order
 
 
@@ -737,6 +826,8 @@ def create_return(conn, user_id: int, payload: dict) -> dict:
     ).fetchone()
     if not order:
         raise ValueError("订单不存在或不属于当前账户")
+    if (order.get("pay_status") or "paid") != "paid" or (order.get("status") or "") in ("已取消", "已退款"):
+        raise ValueError("订单尚未支付或已取消/退款，无法申请售后")
     exists = conn.execute(
         """SELECT return_no FROM returns
            WHERE order_id = ? AND status IN ('待审核', '已通过', '已退款')
@@ -760,6 +851,9 @@ def serialize_return(conn, row) -> dict:
     order = conn.execute("SELECT order_no FROM orders WHERE id = ?", (r["order_id"],)).fetchone()
     r["order_no"] = order["order_no"] if order else ""
     r["date"] = r.get("created_at", "")
+    lang = current_lang()
+    r["display_type"] = RETURN_TYPE_EN.get(r.get("type") or "", r.get("type") or "") if lang == "en" else (r.get("type") or "")
+    r["display_status"] = RETURN_STATUS_EN.get(r.get("status") or "", r.get("status") or "") if lang == "en" else (r.get("status") or "")
     return r
 
 
@@ -769,7 +863,14 @@ def list_returns(conn, user_id: int) -> list[dict]:
            WHERE r.user_id = ? ORDER BY r.id DESC""",
         (user_id,),
     ).fetchall()
-    return [dict(r) for r in rows]
+    lang = current_lang()
+    out = []
+    for row in rows:
+        r = dict(row)
+        r["display_type"] = RETURN_TYPE_EN.get(r.get("type") or "", r.get("type") or "") if lang == "en" else (r.get("type") or "")
+        r["display_status"] = RETURN_STATUS_EN.get(r.get("status") or "", r.get("status") or "") if lang == "en" else (r.get("status") or "")
+        out.append(r)
+    return out
 
 
 def get_address(conn, user_id: int) -> dict:

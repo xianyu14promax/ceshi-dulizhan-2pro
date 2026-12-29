@@ -5,6 +5,8 @@ catalogue, filters and pricing stay consistent with the course deliverable.
 """
 from __future__ import annotations
 
+import os
+
 from werkzeug.security import generate_password_hash
 
 CATEGORIES = [
@@ -47,11 +49,101 @@ _RAW_PRODUCTS = [
 ]
 
 
+PRODUCT_I18N = {
+    1: ("AI recognizes each pet and logs intake remotely; 5L double-sealed food bin, silent motor and anti-jam structure.", "Early bird", "Best Seller No.1 · Early Bird"),
+    2: ("Low-noise motor and sound-absorbing structure, runs under 35 dB—ideal for bedrooms.", "", ""),
+    3: ("Small-portion scheduled feeding with cat-ear design and single anti-scavenging bowl for single-cat homes.", "", ""),
+    4: ("Larger outlet and wide twin bowls, suitable for medium dogs and fast eaters.", "", ""),
+    5: ("Taller food bin and larger capacity—peace of mind for multi-pet homes or long trips.", "", ""),
+    6: ("Compact body, apartment-friendly, ideal for a single cat or small dog.", "", ""),
+    7: ("Large capacity with twin bowls, supports portioned meals for multiple pets.", "", ""),
+    8: ("Stainless steel twin bowls reduce food guarding; ideal for two pets eating together.", "", ""),
+    9: ("Lightweight body and quiet dispensing—easy to carry when moving or traveling.", "", ""),
+    10: ("Flagship setup with weight logging, remote top-up feeding and multi-layer sealing.", "", ""),
+    11: ("Basic scheduled portioning with simple operation—an entry choice for first-time smart feeder users.", "", ""),
+    12: ("Upgraded moisture-proof food bin and silent motor for both single- and multi-pet homes.", "", ""),
+    13: ("Small-kibble outlet, suitable for small dogs and puppies.", "", ""),
+    14: ("Twin bowls and independent portioning for two cats—solves food guarding and stealing.", "", ""),
+    15: ("Entry-level price with scheduled portion control—ideal for budget-conscious beginners.", "", ""),
+    16: ("304 stainless steel twin bowls replace the original bowl; no more food guarding in multi-pet homes.", "", "Multi-pet essential"),
+    17: ("Ceramic slow-feeder bumps extend mealtime and reduce gulping.", "", "Slow feeding"),
+    18: ("Precise scoop; keep your hands clean when refilling or switching the food bin.", "", ""),
+    19: ("Sealed moisture-proof food storage bin; pair with desiccant to keep kibble fresh.", "", ""),
+    20: ("Dedicated cleaning brush and scoop kit for taking apart and washing the feeder.", "", ""),
+    21: ("Food-grade 304 stainless steel single bowl—easy to clean and resistant to bacteria.", "", ""),
+    22: ("Twin-bowl replacement set—swap directly when old bowls wear out or you want a fresh look.", "", ""),
+    23: ("Ceramic bowl replacement—heavier and more stable, hard to push around.", "", ""),
+    24: ("Grain-free complete cat food; kibble size fits automatic feeders.", "", "Daily kibble"),
+    25: ("Freeze-dried pieces mixed with dry kibble; great palatability, bulk pack for multi-dog homes.", "", ""),
+    26: ("Kitten growth formula with small, easy-to-chew kibble and balanced nutrition.", "", ""),
+    27: ("Adult dog hypoallergenic formula reduces common allergens—suitable for sensitive stomachs.", "", ""),
+    28: ("Pure meat freeze-dried treats for training rewards or as a meal topper.", "", ""),
+    29: ("Complete dry dog food in a handy small pack for trying and daily mixing.", "", ""),
+}
+
+REVIEW_I18N_TEXT = {
+    "三只猫一直不知道谁吃得多，装了两周终于抓到元凶——橘猫每天偷偷加餐两次。现在按体重分配，胖的那只已经瘦了 0.4kg。": (
+        "With three British Shorthairs I never knew who ate how much. Two weeks after installing it, I finally caught the culprit—the orange cat was sneaking two extra meals a day. Now portions are split by weight and the chubby one has lost 0.4 kg.",
+        "3 British Shorthairs · Shanghai",
+    ),
+    "出差一周最放心这台。每天手机上看谁吃了、吃了几克，粮快没了会提醒，回来猫一点没瘦，碗里也没结块。": (
+        "Safest week-long business trip ever. I could check on my phone who ate and how many grams, got a low-food alert, and came home to cats that hadn't lost weight and a bowl with no clumps.",
+        "2 Ragdolls · Xiamen",
+    ),
+    "密封做得很扎实，以前粮放半个月就有味道，现在一个月还是脆的。出粮声音很小，半夜不会被吵醒。": (
+        "The sealing is solid—kibble used to smell after half a month, now it's still crisp after a month. Dispensing is very quiet; no more waking up at midnight.",
+        "1 Maine Coon · Hangzhou",
+    ),
+    "定时出粮很准，设置也简单，家里宠物很快就适应了。": (
+        "Scheduled dispensing is accurate and setup is simple; my pet adapted quickly.",
+        "California · USA",
+    ),
+    "用了一周，粮仓密封不错，没出现卡粮，App 提醒也及时。": (
+        "Used it for a week: the food bin seals well, no jams, and app alerts are timely.",
+        "Ontario · Canada",
+    ),
+    "配件做工扎实，装到喂食器上很稳，清洗也方便。": (
+        "Solid accessory build, fits the feeder firmly and is easy to clean.",
+        "California · USA",
+    ),
+    "尺寸刚好匹配，换洗方便，多备一个很实用。": (
+        "Perfect size fit, easy to swap and wash; handy to keep a spare.",
+        "Ontario · Canada",
+    ),
+    "颗粒大小适合喂食器，适口性不错，包装也没有受潮。": (
+        "Kibble size suits the feeder, good palatability, and the pack arrived dry.",
+        "California · USA",
+    ),
+    "回购第二次了，日期新鲜，家里的宠物爱吃。": (
+        "Second repurchase—fresh dates and my pet loves it.",
+        "Ontario · Canada",
+    ),
+}
+
+REVIEW_AUTHOR_EN = {
+    "陈小姐": "Ms. Chen",
+    "林先生": "Mr. Lin",
+    "周女士": "Ms. Zhou",
+    "王女士": "Ms. Wang",
+    "李先生": "Mr. Li",
+}
+
+COLOR_EN = {
+    "深青绿": "Deep Teal",
+    "白色": "White",
+}
+
+BANNER_DEFAULT_I18N = {
+    "多宠家庭，\n终于知道每只吃了多少": ("Multi-pet home,\nfinally know how much each one eats", "AI recognizes each pet,\nlogs intake remotely"),
+}
+
+
 def build_products():
     products = []
     for (pid, cat, name, name_en, price, origin, img, sales, newest, pet, multi, cap, tag, desc) in _RAW_PRODUCTS:
         rating = 4.9 if pid == 1 else round(4.7 + (pid % 3) * 0.1, 1)
         badge = "早鸟价" if pid == 1 else ""
+        desc_en, badge_en, tag_en = PRODUCT_I18N.get(pid, ("", "", ""))
         featured = 1 if pid in (1, 16, 17, 24) else 0
         addon = 1 if pid in (16, 18, 19) else 0
         products.append({
@@ -59,6 +151,7 @@ def build_products():
             "price": float(price), "origin_price": origin, "img": img,
             "sales": sales, "newest": newest, "pet": pet, "multi": multi, "cap": cap,
             "rating": rating, "badge": badge, "tag": tag, "description": desc,
+            "description_en": desc_en, "badge_en": badge_en, "tag_en": tag_en,
             "stock": 120 if pid == 1 else 100, "is_featured": featured, "is_addon": addon,
         })
     return products
@@ -106,11 +199,12 @@ COUPONS = [
 
 
 def build_reviews() -> list[tuple]:
-    """初始种子评论（59 条）：商品 1 三条精选 + 其余每个商品两条分类评论。"""
+    """初始种子评论（59 条）：商品 1 三条精选 + 其余每个商品两条分类评论（含英文展示字段）。"""
     products = build_products()
     review_rows = []
     for author, avatar, location, rating, text, variant_label, featured in PRODUCT_1_REVIEWS:
-        review_rows.append((1, author, avatar, location, rating, text, variant_label, featured))
+        text_en, location_en = REVIEW_I18N_TEXT.get(text, (text, location))
+        review_rows.append((1, author, avatar, location, rating, text, variant_label, featured, text_en, location_en))
     for p in products:
         if p["id"] == 1:
             continue
@@ -118,8 +212,34 @@ def build_reviews() -> list[tuple]:
         authors = [("王女士", "王", "加州 · 美国"), ("李先生", "李", "安大略省 · 加拿大")]
         for i, text in enumerate(texts):
             author, avatar, location = authors[i]
-            review_rows.append((p["id"], author, avatar, location, p["rating"], text, "", 1 if i == 0 else 0))
+            text_en, location_en = REVIEW_I18N_TEXT.get(text, (text, location))
+            review_rows.append((
+                p["id"], author, avatar, location, p["rating"], text, "", 1 if i == 0 else 0,
+                text_en, location_en,
+            ))
     return review_rows
+
+
+def backfill_i18n_columns(conn) -> None:
+    """幂等回填已有数据库的英文字段（只更新空值，不覆盖管理员自定义内容）。"""
+    for p in build_products():
+        conn.execute(
+            """UPDATE products
+               SET description_en = ?, badge_en = ?, tag_en = ?
+               WHERE id = ? AND description_en = ''""",
+            (p["description_en"], p["badge_en"], p["tag_en"], p["id"]),
+        )
+    for text, (text_en, location_en) in REVIEW_I18N_TEXT.items():
+        conn.execute(
+            "UPDATE reviews SET text_en = ?, location_en = ? WHERE text = ? AND text_en = ''",
+            (text_en, location_en, text),
+        )
+    for title, (title_en, subtitle_en) in BANNER_DEFAULT_I18N.items():
+        conn.execute(
+            """UPDATE banners SET title_en = ?, subtitle_en = ?
+               WHERE title = ? AND (title_en IS NULL OR title_en = '')""",
+            (title_en, subtitle_en, title),
+        )
 
 
 def seed_database(db) -> None:
@@ -136,15 +256,17 @@ def seed_database(db) -> None:
         (
             p["id"], p["category"], p["name"], p["name_en"], p["price"], p["origin_price"],
             p["img"], p["sales"], p["newest"], p["pet"], p["multi"], p["cap"], p["rating"],
-            p["badge"], p["tag"], p["description"], p["stock"], p["is_featured"], p["is_addon"],
+            p["badge"], p["tag"], p["description"], p["description_en"], p["badge_en"], p["tag_en"],
+            p["stock"], p["is_featured"], p["is_addon"],
         )
         for p in products
     ]
     db.executemany(
         """INSERT INTO products
            (id, category, name, name_en, price, origin_price, img, sales, newest,
-            pet, multi, cap, rating, badge, tag, description, stock, is_featured, is_addon)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            pet, multi, cap, rating, badge, tag, description,
+            description_en, badge_en, tag_en, stock, is_featured, is_addon)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         product_rows,
     )
 
@@ -172,8 +294,8 @@ def seed_database(db) -> None:
 
     review_rows = build_reviews()
     db.executemany(
-        """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured, text_en, location_en)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         review_rows,
     )
 
@@ -183,9 +305,10 @@ def seed_database(db) -> None:
         COUPONS,
     )
 
+    admin_password = os.environ.get("PURRFEEDER_ADMIN_PASSWORD") or "123456"
     db.execute(
         """INSERT INTO users(username, name, email, password_hash, is_admin)
            VALUES (?, ?, ?, ?, 1)""",
-        ("admin", "管理员", "admin@purrfeeder.com", generate_password_hash("123456")),
+        ("admin", "管理员", "admin@purrfeeder.com", generate_password_hash(admin_password)),
     )
     db.commit()

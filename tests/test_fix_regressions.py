@@ -18,12 +18,12 @@ ADDR = {
 }
 
 
-def _sign(prepay: dict) -> str:
+def _sign(prepay: dict, secret: str) -> str:
     raw = (
         f"prepay_id={prepay['prepayId']}&order_no={prepay['orderNo']}"
         f"&amount={float(prepay['amount']):.2f}&channel={prepay['channel']}&timestamp={prepay['timestamp']}"
     )
-    return hmac.new(PAY_SECRET.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    return hmac.new(secret.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 class FixRegressionsTestCase(unittest.TestCase):
@@ -70,7 +70,8 @@ class FixRegressionsTestCase(unittest.TestCase):
         p = pre.get_json()
         body = {
             "prepay_id": p["prepayId"], "order_no": p["orderNo"], "amount": p["amount"],
-            "channel": p["channel"], "timestamp": p["timestamp"], "sign": _sign(p),
+            "channel": p["channel"], "timestamp": p["timestamp"],
+            "sign": _sign(p, self.app.config["PAY_NOTIFY_SECRET"]),
             "trade_no": p["tradeNo"],
         }
         r = client.post("/api/pay/notify", json=body)
@@ -169,10 +170,37 @@ class FixRegressionsTestCase(unittest.TestCase):
         self.assertEqual(s["revenue"], 109.0)
         self.assertEqual(s["conversionRate"], 50.0)
 
-    # ------------------------------------------------------------------ 3. 旧支付流程也写 purchase 事件
-    def test_legacy_paid_order_records_single_purchase_event(self) -> None:
-        self._track(self.buyer, "page_view", "visitor_legacy")
-        res = self._place(self.buyer, 2, "paypal", "visitor_legacy")
+    # ------------------------------------------------------------------ 3. PayPal 也走收银台，首次成功才写 purchase
+    def test_paypal_unpaid_then_cashier_paid_records_once_and_sales(self) -> None:
+        self._track(self.buyer, "page_view", "visitor_paypal")
+        with self.app.app_context():
+            conn = get_db()
+            sales_before = int(conn.execute("SELECT sales FROM products WHERE id = 2").fetchone()["sales"])
+        res = self._place(self.buyer, 2, "paypal", "visitor_paypal")
+        order_no = res["order"]["order_no"]
+        self.assertTrue(res["cashierUrl"].startswith("/cashier?order_no="))
+
+        # 未付阶段：不计订单/金额/转化，不写 purchase，不加销量
+        s = self._stats()
+        self.assertEqual(s["orderCount"], 0)
+        self.assertEqual(s["revenue"], 0.0)
+        self.assertEqual(s["conversionRate"], 0.0)
+        with self.app.app_context():
+            conn = get_db()
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM events WHERE event = 'purchase'").fetchone()["n"], 0)
+            self.assertEqual(int(conn.execute("SELECT sales FROM products WHERE id = 2").fetchone()["sales"]), sales_before)
+
+        pre_res = self.buyer.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "paypal"})
+        self.assertEqual(pre_res.status_code, 200, pre_res.get_data(as_text=True))
+        pre = pre_res.get_json()
+        body = {
+            "prepay_id": pre["prepayId"], "order_no": pre["orderNo"], "amount": pre["amount"],
+            "channel": pre["channel"], "timestamp": pre["timestamp"], "sign": pre["sign"],
+            "trade_no": pre["tradeNo"],
+        }
+        first_res = self.buyer.post("/api/pay/notify", json=body)
+        self.assertEqual(first_res.status_code, 200, first_res.get_data(as_text=True))
+        self.assertTrue(first_res.get_json()["firstPaid"])
         s = self._stats()
         self.assertEqual(s["orderCount"], 1)
         self.assertEqual(s["revenue"], 109.0)
@@ -184,9 +212,24 @@ class FixRegressionsTestCase(unittest.TestCase):
             rows = conn.execute("SELECT payload FROM events WHERE event = 'purchase'").fetchall()
             self.assertEqual(len(rows), 1)
             payload = json.loads(rows[0]["payload"])
-            self.assertEqual(payload["vid"], "visitor_legacy")
-            self.assertEqual(payload["order_no"], res["orderNo"])
-            self.assertEqual(payload["source"], "order_create")
+            self.assertEqual(payload["vid"], "visitor_paypal")
+            self.assertEqual(payload["order_no"], order_no)
+            self.assertEqual(payload["source"], "pay_notify")
+            self.assertEqual(payload["payment_type"], "paypal")
+            self.assertEqual(payload["payment_name"], "PayPal")
+            self.assertEqual(int(conn.execute("SELECT sales FROM products WHERE id = 2").fetchone()["sales"]), sales_before + 1)
+
+        # 重放两次：销量、purchase 事件、统计都不重复
+        for _ in range(2):
+            r = self.buyer.post("/api/pay/notify", json=body)
+            self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+            self.assertFalse(r.get_json()["firstPaid"])
+        s = self._stats()
+        self.assertEqual(s["orderCount"], 1)
+        with self.app.app_context():
+            conn = get_db()
+            self.assertEqual(int(conn.execute("SELECT sales FROM products WHERE id = 2").fetchone()["sales"]), sales_before + 1)
+            self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM events WHERE event = 'purchase'").fetchone()["n"], 1)
 
 
 if __name__ == "__main__":

@@ -1,15 +1,41 @@
 from __future__ import annotations
 
 import os
+import secrets
 from pathlib import Path
 
 from flask import Flask, g, jsonify, render_template, request, session
 
 from .db import init_app as init_db_app, init_db
-from .i18n import get_text
+from .i18n import detect_lang, get_text
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_DATABASE_URL = "postgresql://postgres@127.0.0.1:55432/purrfeeder"
+
+
+def _load_or_create_secret(env_name: str, filename: str) -> str:
+    """读取密钥：环境变量优先 → data/ 下本地密钥文件 → 自动生成并落盘（已 gitignore）。"""
+    env_value = (os.environ.get(env_name) or "").strip()
+    if env_value:
+        return env_value
+    path = BASE_DIR / "data" / filename
+    try:
+        value = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        value = ""
+    if value:
+        return value
+    value = secrets.token_hex(32)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value + "\n", encoding="utf-8")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+    except OSError:
+        pass
+    return value
 
 
 def create_app(test_config: dict | None = None) -> Flask:
@@ -20,7 +46,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         static_url_path="/static",
     )
     app.config.update(
-        SECRET_KEY=os.environ.get("PURRFEEDER_SECRET", "purrfeeder-dev-secret-change-me"),
+        SECRET_KEY=_load_or_create_secret("PURRFEEDER_SECRET", ".local_secret"),
         DATABASE_URL=(
             os.environ.get("PURRFEEDER_DATABASE_URL")
             or os.environ.get("DATABASE_URL")
@@ -31,8 +57,8 @@ def create_app(test_config: dict | None = None) -> Flask:
         PERMANENT_SESSION_LIFETIME=60 * 60 * 24 * 7,
         JSON_AS_ASCII=False,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,
-        # 模拟支付网关与商户之间约定的 HMAC-SHA256 签名密钥（演示值，可用环境变量覆盖）
-        PAY_NOTIFY_SECRET=os.environ.get("PAY_NOTIFY_SECRET") or "purrfeeder_demo_pay_secret_2026",
+        # 模拟支付网关与商户之间约定的 HMAC-SHA256 签名密钥（优先环境变量，其次 data/.pay_secret）
+        PAY_NOTIFY_SECRET=_load_or_create_secret("PAY_NOTIFY_SECRET", ".pay_secret"),
     )
     if test_config:
         app.config.update(test_config)
@@ -43,23 +69,23 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.before_request
     def load_request_context():
-        arg_lang = request.args.get("lang")
-        cookie_lang = request.cookies.get("lang")
-        lang = arg_lang if arg_lang in ("zh", "en") else (
-            cookie_lang if cookie_lang in ("zh", "en") else session.get("lang", "zh")
-        )
-        if lang not in ("zh", "en"):
-            lang = "zh"
-        if arg_lang in ("zh", "en"):
-            session["lang"] = arg_lang
-        g.lang = lang
+        from .db import get_db
+
         uid = session.get("user_id")
         if uid:
-            from .db import get_db
-
             g.user_row = get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
         else:
             g.user_row = None
+        prefs = None
+        if g.user_row:
+            from .services import get_prefs
+
+            prefs = get_prefs(get_db(), g.user_row["id"])
+        lang = detect_lang(request, prefs)
+        arg_lang = request.args.get("lang")
+        if arg_lang in ("zh", "en"):
+            session["lang"] = arg_lang
+        g.lang = lang
 
     @app.after_request
     def set_lang_cookie(resp):
@@ -91,14 +117,16 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     @app.errorhandler(404)
     def not_found(error):
+        en = getattr(g, "lang", "zh") == "en"
         if request.path.startswith("/api/"):
-            return jsonify({"ok": False, "error": "接口不存在"}), 404
-        return render_template("error.html", code=404, message="页面不存在"), 404
+            return jsonify({"ok": False, "error": "Not found" if en else "接口不存在"}), 404
+        return render_template("error.html", code=404, message="Page not found" if en else "页面不存在"), 404
 
     @app.errorhandler(500)
     def server_error(error):
+        en = getattr(g, "lang", "zh") == "en"
         if request.path.startswith("/api/"):
-            return jsonify({"ok": False, "error": "服务器内部错误"}), 500
-        return render_template("error.html", code=500, message="服务器开小差了，请稍后再试"), 500
+            return jsonify({"ok": False, "error": "Internal server error" if en else "服务器内部错误"}), 500
+        return render_template("error.html", code=500, message="Something went wrong, please try again later" if en else "服务器开小差了，请稍后再试"), 500
 
     return app

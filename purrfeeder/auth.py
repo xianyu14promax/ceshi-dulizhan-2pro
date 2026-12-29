@@ -11,6 +11,11 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import mail
 from .db import get_db
+from .login_guard import (
+    clear_login_failures,
+    login_retry_after,
+    record_login_failure,
+)
 from .services import (
     cart_summary,
     claim_guest_orders,
@@ -61,6 +66,29 @@ def _complete_login(conn, user) -> dict:
 def _relax_rate() -> bool:
     """演示答辩时可设置环境变量 DEMO_RELAX_RATE=1 关闭 60 秒重发限流。"""
     return os.environ.get("DEMO_RELAX_RATE") == "1"
+
+
+def _is_loopback() -> bool:
+    """只信任 socket 的 remote_addr，绝不读取 X-Forwarded-For。"""
+    return request.remote_addr in ("127.0.0.1", "::1")
+
+
+CONSOLE_CODE_MESSAGE = "演示验证码已打印到启动网站的命令行窗口（黑窗口），请查看后输入"
+
+
+def _insert_code(conn, target: str, channel: str, purpose: str, code: str, expires_at: int, *, used: int = 0):
+    """作废该目标旧的有效码并插入一条新记录，返回新记录 id。"""
+    with conn:
+        conn.execute(
+            "UPDATE verification_codes SET used = 1 WHERE target = ? AND channel = ? AND purpose = ? AND used = 0",
+            (target, channel, purpose),
+        )
+        row = conn.execute(
+            """INSERT INTO verification_codes(target, channel, purpose, code, expires_at, used)
+               VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
+            (target, channel, purpose, code, expires_at, used),
+        ).fetchone()
+    return row["id"]
 
 
 def _rate_limit_left(conn, target: str, channel: str, purpose: str) -> int:
@@ -137,13 +165,11 @@ def send_code():
     if not EMAIL_RE.match(email) or len(email) > 120:
         return jsonify({"ok": False, "error": "请输入有效的邮箱地址"}), 400
     conn = get_db()
-    exists = conn.execute(
-        "SELECT id FROM users WHERE lower(email) = lower(?)", (email,)
+    user_row = conn.execute(
+        "SELECT id, is_admin FROM users WHERE lower(email) = lower(?)", (email,)
     ).fetchone()
-    if purpose == "register" and exists:
+    if purpose == "register" and user_row:
         return jsonify({"ok": False, "error": "该邮箱已注册，请直接登录"}), 400
-    if purpose == "reset" and not exists:
-        return jsonify({"ok": False, "error": "该邮箱尚未注册，请检查邮箱地址"}), 404
 
     if not _relax_rate():
         remain = _rate_limit_left(conn, email, "email", purpose)
@@ -153,33 +179,54 @@ def send_code():
     configured = mail.is_smtp_configured()
     code = str(secrets.randbelow(900000) + 100000)
     expires_at = int(time.time()) + CODE_TTL
-    with conn:
-        conn.execute(
-            "UPDATE verification_codes SET used = 1 WHERE target = ? AND channel = ? AND purpose = ? AND used = 0",
-            (email, "email", purpose),
-        )
-        row = conn.execute(
-            """INSERT INTO verification_codes(target, channel, purpose, code, expires_at)
-               VALUES (?, ?, ?, ?, ?) RETURNING id""",
-            (email, "email", purpose, code, expires_at),
-        ).fetchone()
+
+    # 重置密码：不存在的邮箱也按统一响应与限流节奏处理，防止枚举与限流侧信道
+    if purpose == "reset" and not user_row:
+        _insert_code(conn, email, "email", purpose, code, expires_at, used=1)
+        return jsonify({
+            "ok": True,
+            "channel": "email",
+            "demo": not configured,
+            "expiresIn": CODE_TTL,
+            "codeInConsole": False,
+            "message": "如果该邮箱已注册，将收到验证码（演示模式下请查看服务器命令行窗口）",
+        })
+
+    row_id = _insert_code(conn, email, "email", purpose, code, expires_at, used=0)
     if configured:
         ok, err = mail.send_email_code(email, code)
         if not ok:
             # 真实发信失败：作废这条验证码并返回明确错误，不假装已发送
-            conn.execute("DELETE FROM verification_codes WHERE id = ?", (row["id"],))
+            conn.execute("DELETE FROM verification_codes WHERE id = ?", (row_id,))
             conn.commit()
             return jsonify({"ok": False, "error": f"验证码邮件发送失败：{err}"}), 502
         return jsonify({"ok": True, "channel": "email", "demo": False, "message": "验证码已发送至邮箱"})
-    # 演示模式（未配置 SMTP）：控制台打印并直接把演示码返回给前端
+
+    # 演示模式（未配置 SMTP）：控制台打印；仅本机回环、非管理员目标才把 devCode 回传前端
     mail.send_email_code(email, code)
+    is_admin_target = bool(user_row and int(user_row.get("is_admin") or 0) == 1)
+    expose_dev_code = (
+        (not configured)
+        and _is_loopback()
+        and not is_admin_target
+        and (purpose != "reset" or bool(user_row))
+    )
+    if expose_dev_code:
+        return jsonify({
+            "ok": True,
+            "channel": "email",
+            "demo": True,
+            "devCode": code,
+            "expiresIn": CODE_TTL,
+            "message": "演示模式（未配置 SMTP）：验证码已直接显示，也可查看后端控制台",
+        })
     return jsonify({
         "ok": True,
         "channel": "email",
         "demo": True,
-        "devCode": code,
         "expiresIn": CODE_TTL,
-        "message": "演示模式（未配置 SMTP）：验证码已直接显示，也可查看后端控制台",
+        "codeInConsole": True,
+        "message": CONSOLE_CODE_MESSAGE,
     })
 
 
@@ -202,13 +249,28 @@ def send_sms_code():
     ok, err = mail.sms_sender(phone, code)
     if not ok:
         return jsonify({"ok": False, "error": f"短信发送失败：{err}"}), 502
+    placeholder_email = f"{phone}@sms.demo.local"
+    target_user = conn.execute(
+        "SELECT id, is_admin FROM users WHERE lower(email) = lower(?)", (placeholder_email,)
+    ).fetchone()
+    is_admin_target = bool(target_user and int(target_user.get("is_admin") or 0) == 1)
+    expose_dev_code = _is_loopback() and not is_admin_target
+    if expose_dev_code:
+        return jsonify({
+            "ok": True,
+            "channel": "sms",
+            "demo": True,
+            "devCode": code,
+            "expiresIn": CODE_TTL,
+            "message": "模拟短信通道：验证码已直接显示，也可查看后端控制台",
+        })
     return jsonify({
         "ok": True,
         "channel": "sms",
         "demo": True,
-        "devCode": code,
         "expiresIn": CODE_TTL,
-        "message": "模拟短信通道：验证码已直接显示，也可查看后端控制台",
+        "codeInConsole": True,
+        "message": CONSOLE_CODE_MESSAGE,
     })
 
 
@@ -219,15 +281,20 @@ def login():
     password = str(data.get("password", ""))
     if not account or not password:
         return jsonify({"ok": False, "error": "请输入账号和密码"}), 400
+    retry_after = login_retry_after("front", account, request.remote_addr)
+    if retry_after > 0:
+        return jsonify({"ok": False, "error": "尝试次数过多，请 5 分钟后再试", "retryAfter": retry_after}), 429
     conn = get_db()
     user = conn.execute(
         "SELECT * FROM users WHERE username = ? OR lower(email) = lower(?)",
         (account, account),
     ).fetchone()
     if not user or not check_password_hash(user["password_hash"], password):
+        record_login_failure("front", account, request.remote_addr)
         return jsonify({"ok": False, "error": "账号或者密码不正确"}), 401
     if user.get("status", "active") != "active":
         return jsonify({"ok": False, "error": "该账号已被管理员禁用，无法登录"}), 403
+    clear_login_failures("front", account, request.remote_addr)
     return jsonify(_complete_login(conn, user))
 
 
@@ -380,7 +447,7 @@ def forgot():
         "SELECT * FROM users WHERE lower(email) = lower(?)", (email,)
     ).fetchone()
     if not user:
-        return jsonify({"ok": False, "error": "该邮箱尚未注册，请检查邮箱地址"}), 404
+        return jsonify({"ok": False, "error": "验证码不正确或已失效"}), 400
     vrow, verr = _verify_code(conn, email, "email", "reset", code)
     if verr:
         return jsonify({"ok": False, "error": verr}), 400

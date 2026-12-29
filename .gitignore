@@ -9,4 +9,7 @@ data/pg.log
 data/postmaster.pid
 tests/_e2e_shots/
 data/smtp_config.json
+data/.local_secret
+data/.pay_secret
+.venv_bak_*
 test-artifacts/

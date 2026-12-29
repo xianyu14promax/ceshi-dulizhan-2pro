@@ -24,12 +24,11 @@ from .services import money
 
 bp = Blueprint("pay", __name__, url_prefix="/api/pay")
 
-PAY_CHANNELS = {"wechat": "微信支付", "alipay": "支付宝支付"}
-DEFAULT_SECRET = "purrfeeder_demo_pay_secret_2026"
+PAY_CHANNELS = {"wechat": "微信支付", "alipay": "支付宝支付", "paypal": "PayPal"}
 
 
 def _secret() -> str:
-    return current_app.config.get("PAY_NOTIFY_SECRET") or DEFAULT_SECRET
+    return current_app.config["PAY_NOTIFY_SECRET"]
 
 
 def _payload() -> dict:
@@ -95,7 +94,7 @@ def prepay():
     order_no = str(data.get("orderNo") or data.get("order_no") or "").strip()
     channel = str(data.get("channel") or "").strip().lower()
     if channel not in PAY_CHANNELS:
-        return jsonify({"ok": False, "error": "仅支持微信支付（wechat）或支付宝（alipay）"}), 400
+        return jsonify({"ok": False, "error": "仅支持微信支付（wechat）、支付宝（alipay）或 PayPal（paypal）"}), 400
     if not order_no:
         return jsonify({"ok": False, "error": "缺少订单号"}), 400
     conn = get_db()
@@ -176,17 +175,19 @@ def notify():
         return jsonify({"ok": False, "error": "金额与订单应付金额不一致"}), 400
 
     now = _now_text()
+    pay_label = {"wechat": "微信", "alipay": "支付宝", "paypal": "PayPal"}.get(channel, channel)
     new_logs = _append_log(
         order.get("status_logs_json") or "[]",
         "已下单",
         now,
-        "支付成功（微信/支付宝模拟回调）" if channel == "wechat" else "支付成功（支付宝模拟回调）",
+        f"支付成功（{pay_label}模拟回调）",
     )
     cur = conn.execute(
         """UPDATE orders
-           SET pay_status = 'paid', status = '已下单', status_index = 0, paid_at = ?, status_logs_json = ?
+           SET pay_status = 'paid', status = '已下单', status_index = 0, paid_at = ?, status_logs_json = ?,
+               pay_channel = ?, payment_method = ?, payment_name = ?
            WHERE order_no = ? AND pay_status = 'unpaid' AND status <> '已取消'""",
-        (now, new_logs, order_no),
+        (now, new_logs, channel, channel, PAY_CHANNELS[channel], order_no),
     )
     if cur.rowcount == 1:
         items = conn.execute(
@@ -198,11 +199,17 @@ def notify():
                 (int(it["qty"]), it["product_id"]),
             )
         if (order.get("coupon_code") or "").strip():
-            conn.execute(
+            crow = conn.execute(
                 """UPDATE coupons SET used_count = used_count + 1
                    WHERE code = ? AND active = 1 AND (max_uses = 0 OR used_count < max_uses)""",
                 (order["coupon_code"],),
             )
+            if crow.rowcount != 1:
+                conn.rollback()
+                return jsonify({
+                    "ok": False,
+                    "error": "优惠码已失效或已被领完，本次未扣款，请重新下单",
+                }), 409
         # 首次支付成功：写入唯一一条 purchase 事件（带订单号与访客 vid），
         # 看板按「有效支付订单关联的访客」统计支付转化率，重复 notify 不会重复写入。
         vid = str(order.get("visitor_id") or "").strip()
@@ -220,7 +227,7 @@ def notify():
             "order_no": order_no,
             "value": money(order["total"]),
             "payment_type": channel,
-            "payment_name": order.get("payment_name") or PAY_CHANNELS.get(channel, ""),
+            "payment_name": PAY_CHANNELS[channel],
             "source": "pay_notify",
         }
         conn.execute(

@@ -147,13 +147,13 @@ class PurrFeederAppTestCase(unittest.TestCase):
         order_resp = self.client.post("/api/orders", json={
             "fName": "测试用户", "fPhone": "+1 555 010 2233", "fEmail": "buyer@example.com",
             "fCountry": "美国", "fState": "CA", "fCity": "San Jose", "fZip": "95112",
-            "fAddr": "123 Cat Street", "payment_method": "stripe",
+            "fAddr": "123 Cat Street", "payment_method": "wechat",
         })
         self.assertEqual(order_resp.status_code, 201, order_resp.get_data(as_text=True))
         body = order_resp.get_json()
         order = body["order"]
         self.assertEqual(order["name"], "测试用户")
-        self.assertEqual(order["payment_name"], "Stripe")
+        self.assertEqual(order["payment_name"], "微信支付")
         self.assertAlmostEqual(order["total"], 80.1, places=2)
         self.assertTrue(order["order_no"].startswith("PF"))
         self.assertEqual(body["cart"]["count"], 0)
@@ -162,7 +162,7 @@ class PurrFeederAppTestCase(unittest.TestCase):
         again = self.client.post("/api/orders", json={
             "fName": "测试用户", "fPhone": "+1 555 010 2233", "fEmail": "buyer@example.com",
             "fCountry": "美国", "fState": "CA", "fCity": "San Jose", "fZip": "95112",
-            "fAddr": "123 Cat Street", "payment_method": "stripe",
+            "fAddr": "123 Cat Street", "payment_method": "wechat",
         })
         self.assertEqual(again.status_code, 400)
 
@@ -179,6 +179,19 @@ class PurrFeederAppTestCase(unittest.TestCase):
         bad = self.client.post("/api/orders", json={"fName": "", "payment_method": "paypal"})
         self.assertEqual(bad.status_code, 400)
         self.assertIn("收货信息", bad.get_json()["error"])
+        base = {
+            "fName": "测试用户", "fPhone": "+1 555 010 2233", "fEmail": "buyer@example.com",
+            "fCountry": "美国", "fState": "CA", "fCity": "San Jose", "fZip": "95112",
+            "fAddr": "123 Cat Street",
+        }
+        for payload in (
+            dict(base),
+            dict(base, payment_method="stripe"),
+            dict(base, payment_method="bitcoin"),
+        ):
+            r = self.client.post("/api/orders", json=payload)
+            self.assertEqual(r.status_code, 400, payload)
+            self.assertIn("支付方式", r.get_json()["error"])
 
     # -------------------------------------------------------------------- auth
     def test_login_register_merge_orders_and_returns(self) -> None:
@@ -190,6 +203,17 @@ class PurrFeederAppTestCase(unittest.TestCase):
             "fAddr": "1 Main St", "payment_method": "paypal",
         })
         order_no = res.get_json()["order"]["order_no"]
+
+        pre = self.client.post("/api/pay/prepay", json={"orderNo": order_no, "channel": "paypal"})
+        self.assertEqual(pre.status_code, 200, pre.get_data(as_text=True))
+        p = pre.get_json()
+        pay = self.client.post("/api/pay/notify", json={
+            "prepay_id": p["prepayId"], "order_no": p["orderNo"], "amount": p["amount"],
+            "channel": p["channel"], "timestamp": p["timestamp"], "sign": p["sign"],
+            "trade_no": p["tradeNo"],
+        })
+        self.assertEqual(pay.status_code, 200, pay.get_data(as_text=True))
+        self.assertTrue(pay.get_json()["firstPaid"])
 
         bad = self.client.post("/api/auth/login", json={"account": "admin", "password": "wrong"})
         self.assertEqual(bad.status_code, 401)

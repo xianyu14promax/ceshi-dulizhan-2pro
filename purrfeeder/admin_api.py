@@ -15,6 +15,11 @@ from flask import Blueprint, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .db import DEFAULT_BANNER, ensure_default_banner, ensure_demo_multi_images, get_db
+from .login_guard import (
+    clear_login_failures,
+    login_retry_after,
+    record_login_failure,
+)
 from .seed_data import (
     CATEGORIES,
     COUPONS,
@@ -109,16 +114,21 @@ def admin_login():
     password = str(data.get("password") or "")
     if not account or not password:
         return _err("请输入管理员账号和密码")
+    retry_after = login_retry_after("admin", account, request.remote_addr)
+    if retry_after > 0:
+        return jsonify({"ok": False, "error": "尝试次数过多，请 5 分钟后再试", "retryAfter": retry_after}), 429
     conn = get_db()
     user = conn.execute(
         "SELECT * FROM users WHERE username = ? OR lower(email) = lower(?)", (account, account)
     ).fetchone()
     if not user or not check_password_hash(user["password_hash"], password):
-        return _err("管理员账号或密码错误（演示账号 admin / 123456）", 401)
+        record_login_failure("admin", account, request.remote_addr)
+        return _err("管理员账号或密码错误", 401)
     if not user["is_admin"]:
         return _err("该账号为普通买家账号，无商家后台权限，请使用管理员账号登录", 403, "buyer")
     if (user.get("status") or "active") != "active":
         return _err("该账号已被禁用，无法登录商家后台", 403, "disabled")
+    clear_login_failures("admin", account, request.remote_addr)
     session["user_id"] = user["id"]
     session["admin_role"] = "admin"
     session.permanent = True
@@ -611,6 +621,16 @@ def admin_refund_return(return_no: str):
     if cur.rowcount != 1:
         conn.rollback()
         return _err("仅「已通过」的售后申请可以确认退款完成", 409)
+    order_row = conn.execute(
+        "SELECT * FROM orders WHERE id = ?", (row["order_id"],)
+    ).fetchone()
+    if (
+        not order_row
+        or (order_row.get("pay_status") or "paid") != "paid"
+        or (order_row.get("status") or "") in ("已取消", "已退款")
+    ):
+        conn.rollback()
+        return _err("关联订单尚未支付或已取消/退款，无法退款回补库存", 409)
     items = conn.execute(
         "SELECT product_id, variant, qty FROM order_items WHERE order_id = ?",
         (row["order_id"],),
@@ -1942,8 +1962,8 @@ def seed_demo_data(conn) -> dict:
             discount = min(subtotal, 20.0)
         total = round(subtotal - discount, 2)
         name, email = buyers[i % len(buyers)]
-        pay_m = ["paypal", "stripe", "apple"][i % 3]
-        pay_n = {"paypal": "PayPal", "stripe": "Stripe", "apple": "Apple Pay"}[pay_m]
+        pay_m = ["paypal", "alipay", "wechat"][i % 3]
+        pay_n = {"wechat": "微信支付", "alipay": "支付宝支付", "paypal": "PayPal"}[pay_m]
         tracking = ""
         carrier = ""
         logs = [{"status": "已下单", "time": ts}]
@@ -2053,10 +2073,12 @@ def reset_business_data(conn) -> None:
         conn.execute(
             """UPDATE products SET category = ?, name = ?, price = ?, origin_price = ?, img = ?,
                       description = ?, tag = ?, badge = ?, stock = ?, sales = ?,
+                      description_en = ?, tag_en = ?, badge_en = ?,
                       newest = ?, on_shelf = 1, hot_sort = 0, is_featured = ?, is_addon = ? WHERE id = ?""",
             (p["category"], p["name"], p["price"], p["origin_price"], p["img"],
-             p["description"], p["tag"], p["badge"], p["stock"], p["sales"], p["newest"],
-             p["is_featured"], p["is_addon"], p["id"]),
+             p["description"], p["tag"], p["badge"], p["stock"], p["sales"],
+             p.get("description_en", ""), p.get("tag_en", ""), p.get("badge_en", ""),
+             p["newest"], p["is_featured"], p["is_addon"], p["id"]),
         )
         if p["id"] == 1:
             for _color, _size, label, _sku, vprice, vstock, _is_default in PRODUCT_1_VARIANTS:
@@ -2100,8 +2122,8 @@ def reset_business_data(conn) -> None:
     # 4) 评论恢复初始 59 条种子评论（清掉演示中买家发表的测试评论）
     conn.execute("DELETE FROM reviews")
     conn.executemany(
-        """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured, text_en, location_en)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         build_reviews(),
     )
     conn.execute("SELECT setval(pg_get_serial_sequence('reviews', 'id'), GREATEST((SELECT COALESCE(MAX(id), 1) FROM reviews), 1))")

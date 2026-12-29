@@ -111,11 +111,21 @@ MIGRATIONS = [
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at TEXT NOT NULL DEFAULT ''",
     # 第三步：订单记录所属访客标识，供支付转化率按独立访客口径统计
     "ALTER TABLE orders ADD COLUMN IF NOT EXISTS visitor_id TEXT NOT NULL DEFAULT ''",
+    # 第四步：前台中英双语展示列
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS description_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS badge_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE products ADD COLUMN IF NOT EXISTS tag_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE reviews ADD COLUMN IF NOT EXISTS text_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE reviews ADD COLUMN IF NOT EXISTS location_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE banners ADD COLUMN IF NOT EXISTS title_en TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE banners ADD COLUMN IF NOT EXISTS subtitle_en TEXT NOT NULL DEFAULT ''",
 ]
 
 DEFAULT_BANNER = {
     "title": "多宠家庭，\n终于知道每只吃了多少",
     "subtitle": "AI 识别每只宠物，\n远程记录进食量",
+    "title_en": "Multi-pet home,\nfinally know how much each one eats",
+    "subtitle_en": "AI recognizes each pet,\nlogs intake remotely",
     "image": "images/home-hero.jpg",
     "link_url": "/products",
     "sort_order": 1,
@@ -129,10 +139,12 @@ def ensure_default_banner(db: PgConnection) -> int:
     if n:
         return 0
     db.execute(
-        """INSERT INTO banners(title, subtitle, image, link_url, sort_order, enabled)
-           VALUES (?, ?, ?, ?, ?, ?)""",
+        """INSERT INTO banners(title, subtitle, title_en, subtitle_en, image, link_url, sort_order, enabled)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (
-            DEFAULT_BANNER["title"], DEFAULT_BANNER["subtitle"], DEFAULT_BANNER["image"],
+            DEFAULT_BANNER["title"], DEFAULT_BANNER["subtitle"],
+            DEFAULT_BANNER["title_en"], DEFAULT_BANNER["subtitle_en"],
+            DEFAULT_BANNER["image"],
             DEFAULT_BANNER["link_url"], DEFAULT_BANNER["sort_order"], DEFAULT_BANNER["enabled"],
         ),
     )
@@ -181,11 +193,12 @@ def init_db(db: PgConnection | None = None) -> None:
         if stmt:
             db.execute(stmt)
     ensure_migrations(db)
-    from .seed_data import seed_database
+    from .seed_data import backfill_i18n_columns, seed_database
 
     seed_database(db)
     ensure_default_banner(db)
     ensure_demo_multi_images(db)
+    backfill_i18n_columns(db)
     db.commit()
 
 
