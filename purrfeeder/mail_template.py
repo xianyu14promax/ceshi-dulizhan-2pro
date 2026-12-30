@@ -6,6 +6,21 @@
 """
 from __future__ import annotations
 
+import base64
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+LOGO_SVG_PATH = BASE_DIR / "static" / "images" / "logo.svg"
+
+
+def _logo_svg_data_uri() -> str:
+    """读取站点原始 SVG logo，编码成 data URI 供邮件客户端直接渲染矢量。"""
+    try:
+        raw = LOGO_SVG_PATH.read_bytes()
+    except OSError:
+        return ""
+    return "data:image/svg+xml;base64," + base64.b64encode(raw).decode("ascii")
+
 
 def _digit_cell(index: int, digit: str, cid: str) -> str:
     border = "" if index == 5 else "border-right:1px solid #1D3B32;"
@@ -73,8 +88,13 @@ def render_code_email_html(code: str, logo_cid: str = "", digit_cids: list[str] 
                 <td align="left" valign="middle">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                     <tr>
-                      <td width="44" height="44" align="center" valign="middle" bgcolor="#DFF7EA" style="width:44px;height:44px;border-radius:13px;background:#DFF7EA;text-align:center;vertical-align:middle;">
-                        <img src="cid:{{LOGO_CID}}" width="28" height="29" alt="PurrFeeder" style="display:block;width:28px;height:29px;border:0;outline:none;margin:0 auto;">
+                      <td width="44" height="44" align="center" valign="middle" bgcolor="#DFF7EA" background="cid:{{LOGO_CID}}" style="width:44px;height:44px;border-radius:13px;background:#DFF7EA url(cid:{{LOGO_CID}}) no-repeat center;background-size:30px 30px;text-align:center;vertical-align:middle;">
+                        <!--[if mso]>
+                        <img src="cid:{{LOGO_CID}}" width="30" height="30" alt="PurrFeeder" style="display:block;width:30px;height:30px;border:0;outline:none;margin:0 auto;">
+                        <![endif]-->
+                        <!--[if !mso]><!-->
+                        <img src="{{LOGO_SVG_DATA_URI}}" width="30" height="30" alt="PurrFeeder" style="display:block;width:30px;height:30px;border:0;outline:none;margin:0 auto;">
+                        <!--<![endif]-->
                       </td>
                       <td style="padding-left:12px;vertical-align:middle;">
                         <div style="font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-0.2px;color:#F7F4E8;">PurrFeeder</div>
@@ -159,4 +179,5 @@ def render_code_email_html(code: str, logo_cid: str = "", digit_cids: list[str] 
 </html>"""
     return (tpl.replace("{{DIGIT_CELLS}}", cells)
                .replace("{{CODE}}", str(code))
-               .replace("{{LOGO_CID}}", str(logo_cid)))
+               .replace("{{LOGO_CID}}", str(logo_cid))
+               .replace("{{LOGO_SVG_DATA_URI}}", _logo_svg_data_uri()))
