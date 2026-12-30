@@ -20,7 +20,28 @@ SQUISH_X = 0.86        # 轻微收窄，接近参考图的修长比例
 STEP = 8               # 每层轮廓向内收的像素
 LINE_W = 4             # 线条宽度
 RINGS = 7              # 平行线的层数
-INK = (18, 18, 18)
+# PurrFeeder 品牌渐变：浅薄荷 → 青绿 → 荧光绿
+GRADIENT_STOPS = [
+    (0.00, (223, 255, 240)),  # #DFFFF0
+    (0.38, (63, 224, 176)),   # #3FE0B0
+    (0.78, (200, 255, 107)),  # #C8FF6B
+    (1.00, (222, 255, 154)),  # #DEFF9A
+]
+
+
+def _gradient_rgb(w: int, h: int) -> Image.Image:
+    row = Image.new("RGB", (1, h))
+    px = row.load()
+    for y in range(h):
+        t = y / max(1, h - 1)
+        for i in range(len(GRADIENT_STOPS) - 1):
+            p0, c0 = GRADIENT_STOPS[i]
+            p1, c1 = GRADIENT_STOPS[i + 1]
+            if p0 <= t <= p1:
+                k = (t - p0) / max(1e-6, p1 - p0)
+                px[0, y] = tuple(round(c0[j] + (c1[j] - c0[j]) * k) for j in range(3))
+                break
+    return row.resize((w, h), Image.Resampling.BILINEAR)
 
 
 def _erode(mask: Image.Image, steps: int) -> Image.Image:
@@ -60,9 +81,13 @@ def make_digit(ch: str, font_path: str) -> Image.Image:
         band = ImageChops.subtract(outer, inner)
         rings = ImageChops.lighter(rings, band)
 
-    rgba = Image.new("RGBA", (CANVAS_W, CANVAS_H), INK + (0,))
-    rgba.putalpha(rings)
-    return rgba
+    # 品牌渐变线条 + 柔和青绿荧光，贴合深色卡片
+    grad = _gradient_rgb(CANVAS_W, CANVAS_H).convert("RGBA")
+    grad.putalpha(rings)
+    glow_mask = rings.filter(ImageFilter.GaussianBlur(4.5)).point(lambda p: round(p * 0.42))
+    glow = Image.new("RGBA", (CANVAS_W, CANVAS_H), (63, 224, 176, 0))
+    glow.putalpha(glow_mask)
+    return Image.alpha_composite(glow, grad)
 
 
 def main() -> None:
@@ -76,7 +101,7 @@ def main() -> None:
     # 额外生成一张 0-9 总览图方便检查
     cols, rows = 5, 2
     cell_w, cell_h = 160, 220
-    sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), (244, 241, 232))
+    sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), (11, 27, 23))
     for i, d in enumerate("0123456789"):
         glyph = Image.open(OUT_DIR / f"{d}.png").resize((120, 180), Image.Resampling.LANCZOS)
         x = (i % cols) * cell_w + (cell_w - 120) // 2
