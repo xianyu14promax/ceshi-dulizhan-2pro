@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block content %}
 <main class="container" style="min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px">
-  <h1 style="font-size:64px;color:var(--ink)">{{ code }}</h1>
-  <p>{{ message }}</p>
-  <a class="btn-primary" href="{{ url_for('views.home') }}">{{ 'Back to Home' if lang == 'en' else '返回首页' }}</a>
+  <h1 class="pf-load-pop" style="font-size:64px;color:var(--ink)">{{ code }}</h1>
+  <p class="pf-load-up" style="--d: 130ms">{{ message }}</p>
+  <a class="btn-primary pf-load-up" style="--d: 230ms" href="{{ url_for('views.home') }}">{{ 'Back to Home' if lang == 'en' else '返回首页' }}</a>
 </main>
 {% endblock %}

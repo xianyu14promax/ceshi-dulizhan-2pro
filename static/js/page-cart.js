@@ -14,22 +14,25 @@
 
   function itemsHtml() {
     if (!cart.items.length) {
-      return '<div class="cart-empty"><b>' + esc(PF.t('js_cart_empty_title', '购物车还是空的')) + '</b>' +
+      return '<div class="cart-empty pf-reveal"><b>' + esc(PF.t('js_cart_empty_title', '购物车还是空的')) + '</b>' +
         '<p>' + esc(PF.t('js_cart_empty_desc', '把喜欢的喂食器或配件加入购物车，再回来结算。')) + '</p>' +
         '<a class="btn-primary" href="/products">' + esc(PF.t('js_cart_shop', '去逛逛产品')) + '</a></div>';
     }
     return cart.items.map(function (it) {
-      return '<article class="cart-item" data-item-id="' + it.id + '">' +
+      const offShelf = it.on_shelf === false;
+      const dis = offShelf ? ' disabled aria-disabled="true"' : '';
+      return '<article class="cart-item pf-reveal' + (offShelf ? ' is-off-shelf' : '') + '" data-item-id="' + it.id + '">' +
         '<img class="thumb" src="' + esc(it.img_url) + '" alt="' + esc(it.display_name || it.name) + '">' +
         '<div class="item-info">' +
-          '<div class="item-name">' + esc(it.display_name || it.name) + '</div>' +
+          '<div class="item-name">' + esc(it.display_name || it.name) +
+            (offShelf ? ' <span class="pill" style="background:#6B7280;color:#fff">' + esc(PF.t('off_shelf', '已下架')) + '</span>' : '') + '</div>' +
           '<div class="item-variant">' + esc(it.display_variant || it.variant || PF.t('js_default_variant', '默认款')) + '</div>' +
           '<div class="item-price-row">' +
             '<span class="item-price">' + money(it.line_total) + '</span>' +
             '<div class="qty">' +
-              '<input type="number" min="1" max="99" value="' + it.qty + '" aria-label="' + esc(PF.t('js_qty_label', '数量')) + '" data-act="qty">' +
-              '<button class="qty-btn" type="button" data-act="inc" aria-label="' + esc(PF.t('js_inc_qty', '增加数量')) + '">+</button>' +
-              '<button class="qty-btn" type="button" data-act="dec" aria-label="' + esc(PF.t('js_dec_qty', '减少数量')) + '">−</button>' +
+              '<input type="number" min="1" max="99" value="' + it.qty + '" aria-label="' + esc(PF.t('js_qty_label', '数量')) + '" data-act="qty"' + dis + '>' +
+              '<button class="qty-btn" type="button" data-act="inc" aria-label="' + esc(PF.t('js_inc_qty', '增加数量')) + '"' + dis + '>+</button>' +
+              '<button class="qty-btn" type="button" data-act="dec" aria-label="' + esc(PF.t('js_dec_qty', '减少数量')) + '"' + dis + '>−</button>' +
             '</div>' +
           '</div>' +
         '</div>' +
@@ -38,6 +41,14 @@
         '</button>' +
       '</article>';
     }).join('');
+  }
+
+  /* 可用优惠码提示：取自服务端下发的“当前启用中的优惠码”，不在前端写死 */
+  function couponAvailableText() {
+    const boot = window.PF_BOOTSTRAP || {};
+    const codes = boot.promo_codes || [];
+    if (!codes.length) return '';
+    return PF.t('js_coupon_available_prefix') + codes.join(boot.lang === 'en' ? ', ' : '、');
   }
 
   function renderSummary() {
@@ -58,15 +69,19 @@
       hint.textContent = PF.t('js_coupon_applied_prefix', '已应用 ') + cart.coupon.label;
     } else {
       hint.className = 'coupon-hint';
-      hint.textContent = PF.t('js_coupon_available', '可用优惠码：PURR10、WELCOME');
+      hint.textContent = couponAvailableText();
     }
     const couponInput = $('couponInput');
     if (couponInput && document.activeElement !== couponInput) couponInput.value = cart.coupon_code || '';
-    $('checkoutBtn').disabled = !cart.items.length;
+    const hasOffShelf = cart.items.some(function (it) { return it.on_shelf === false; });
+    $('checkoutBtn').disabled = !cart.items.length || hasOffShelf;
+    const offHint = $('cartOffShelfHint');
+    if (offHint) offHint.hidden = !hasOffShelf;
   }
 
   function renderAll() {
     cartList.innerHTML = itemsHtml();
+    if (window.PFMotion) window.PFMotion.refresh(cartList);
     renderSummary();
   }
 
@@ -156,7 +171,7 @@
     if (!raw) {
       if (!cart.coupon_code) {
         hint.className = 'coupon-hint';
-        hint.textContent = PF.t('js_coupon_available', '可用优惠码：PURR10、WELCOME');
+        hint.textContent = couponAvailableText();
         return;
       }
       try {
@@ -169,9 +184,11 @@
       }
       return;
     }
-    if (raw === cart.coupon_code) {
+    // 只有优惠码当前真正生效（cart.coupon 非空，说明门槛/次数/有效期都满足）才算“已应用”；
+    // 若减量后小计低于门槛，coupon 为 null 但 coupon_code 仍残留，必须重新交给服务端校验并提示原因
+    if (raw === cart.coupon_code && cart.coupon) {
       hint.className = 'coupon-hint ok';
-      hint.textContent = PF.t('js_coupon_applied_prefix', '已应用 ') + (cart.coupon ? cart.coupon.label : raw);
+      hint.textContent = PF.t('js_coupon_applied_prefix', '已应用 ') + cart.coupon.label;
       return;
     }
     input.disabled = true;
@@ -228,6 +245,10 @@
   $('checkoutBtn').addEventListener('click', async function () {
     if (!cart.items.length) {
       PF.showToast(PF.t('js_cart_empty_toast', '购物车是空的，先去挑选商品吧'));
+      return;
+    }
+    if (cart.items.some(function (it) { return it.on_shelf === false; })) {
+      PF.showToast(PF.t('cart_off_shelf_hint', '购物车里有已下架商品，请先移除后再结算'));
       return;
     }
     // 用户输入优惠码后直接点结算时，等待优惠码请求落库后再下单，避免漏掉折扣
@@ -305,5 +326,18 @@
   renderAll();
   if (cart.items.length) {
     PF.track('begin_checkout', { value: cart.subtotal, items: cart.items.length });
+  }
+
+  /* ---------- AJAX 动态加载：进入购物车页后再向 /api/cart 取一次最新数据 ----------
+     首屏先用后端注入的 PF_BOOTSTRAP.cart 渲染（无 JS / 请求失败时仍有内容），
+     成功后用接口返回的 carts + cart_items 计算结果重绘列表与合计，失败则保留兜底并显示重试条。 */
+  if (window.PFAjax) {
+    window.PFAjax.loadBlock(cartList, {
+      url: '/api/cart',
+      name: 'cart',
+      render: function (data) {
+        if (data && data.cart) setCart(data.cart);
+      },
+    });
   }
 })();

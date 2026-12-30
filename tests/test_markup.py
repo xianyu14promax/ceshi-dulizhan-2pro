@@ -35,7 +35,7 @@ class PageParser(HTMLParser):
 
 PAGES = [
     "/", "/products", "/products?cat=parts&sort=price&order=asc&page=1&pet=%E7%8C%AB",
-    "/products/1", "/products/16", "/cart", "/login", "/account", "/policy",
+    "/products/1", "/products/16", "/cart", "/login", "/policy",
 ]
 
 

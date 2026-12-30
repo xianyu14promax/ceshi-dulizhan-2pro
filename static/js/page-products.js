@@ -84,7 +84,7 @@
         starSvg + '<span class="star-part-on" aria-hidden="true">' + starSvg + '</span></span>';
     }
     const origin = p.origin_price ? ' <span class="price-origin">$' + Number(p.origin_price).toFixed(2) + '</span>' : '';
-    return '<article class="card" data-product-id="' + p.id + '">' +
+    return '<article class="card pf-reveal" data-product-id="' + p.id + '">' +
       '<a class="card-img" href="' + esc(p.url) + '" aria-label="' + esc(p.display_name) + '">' +
         '<img src="' + esc(p.img_url) + '" alt="' + esc(p.display_name) + '" loading="lazy">' + badge +
       '</a>' +
@@ -115,7 +115,8 @@
     state.page = data.page;
     state.pages = data.pages;
     const items = data.items || [];
-    grid.innerHTML = items.length ? items.map(cardHtml).join('') : '<p class="empty-state">' + esc(I18N.empty_products || '没有找到相关产品') + '</p>';
+    grid.innerHTML = items.length ? items.map(cardHtml).join('') : '<p class="empty-state pf-reveal">' + esc(I18N.empty_products || '没有找到相关产品') + '</p>';
+    if (window.PFMotion) window.PFMotion.refresh(grid);
     renderPagination(data.page, data.pages);
     syncControls();
   }
@@ -124,21 +125,33 @@
     options = options || {};
     if (controller) controller.abort();
     controller = new AbortController();
-    grid.classList.add('is-loading');
-    app.setAttribute('aria-busy', 'true');
-    syncUrl();
+    if (!options.silent) {
+      grid.classList.add('is-loading');
+      app.setAttribute('aria-busy', 'true');
+      syncUrl();
+    }
     try {
       const res = await fetch('/api/products?' + queryParams().toString(), {
         signal: controller.signal,
-        headers: { 'Accept': 'application/json' },
+        headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
         credentials: 'same-origin',
       });
       const data = await res.json();
       if (!res.ok || !data.ok) throw new Error(data.error || I18N.network_error || '请求失败');
+      if (window.PFAjax) PFAjax.clearError(grid);
+      grid.setAttribute('data-ajax-state', 'ok');
       render(data);
       if (options.scroll) app.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (err) {
       if (err.name !== 'AbortError') {
+        grid.setAttribute('data-ajax-state', 'error');
+        if (window.PFAjax) {
+          PFAjax.showError(grid, function () { load(); }, {
+            name: 'products-list',
+            message: I18N.network_error || undefined,
+            container: app,
+          });
+        }
         if (window.PF && PF.showToast) PF.showToast(err.message || I18N.network_error || '请求失败');
       }
     } finally {
@@ -247,4 +260,7 @@
 
   // Reflect initial URL state in controls; server already rendered the grid.
   syncControls();
+  // 首屏列表同样走 AJAX：按当前 URL 的 cat / 筛选 / 排序 / 搜索词 / page 参数请求 /api/products 重绘
+  // （后端渲染的内容作为无 JS / 加载失败时的兜底）。
+  load({ silent: true });
 })();

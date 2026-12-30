@@ -549,3 +549,31 @@ button[disabled] { cursor: not-allowed; }
 }
 
 button.back-btn { cursor: pointer; }
+/* ---------- AJAX 数据块加载失败提示条（pf-json.js） ---------- */
+.pf-ajax-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 10px 14px;
+  border: 1px solid #E4C9BE;
+  border-radius: 10px;
+  background: #FBF3EE;
+  color: #8A3B28;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pf-ajax-retry {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid #E07A5F;
+  border-radius: 8px;
+  background: #fff;
+  color: #8A3B28;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pf-ajax-retry:hover { background: #E07A5F; color: #fff; }

@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block content %}
 <main class="container">
-  <div class="breadcrumb"><a href="{{ url_for('views.home') }}">{{ t.nav_home }}</a><span>/</span>{{ t.products_breadcrumb }}</div>
+  <div class="breadcrumb pf-load-up"><a href="{{ url_for('views.home') }}">{{ t.nav_home }}</a><span>/</span>{{ t.products_breadcrumb }}</div>
 
   <div id="productApp"
        data-category="{{ filters.category }}"
@@ -15,14 +15,14 @@
        data-pages="{{ pages }}">
 
     <!-- 分类标签 -->
-    <div class="tabs" id="tabs">
+    <div class="tabs pf-load-up" id="tabs" style="--d: 70ms">
       {% for tab in tabs %}
       <a class="tab {{ 'active' if tab.active else '' }}" href="{{ tab.url }}" data-cat="{{ tab.key }}">{{ t.get('tab_cat_' ~ tab.key, tab.label) }}</a>
       {% endfor %}
     </div>
 
     <!-- 筛选栏 -->
-    <form class="filter-bar" id="filterForm" action="{{ url_for('views.products') }}" method="get">
+    <form class="filter-bar pf-load-up" id="filterForm" action="{{ url_for('views.products') }}" method="get" style="--d: 150ms">
       <input type="hidden" name="cat" value="{{ filters.category }}">
       <input type="hidden" name="sort" value="{{ filters.sort }}">
       <input type="hidden" name="order" value="{{ filters.order }}">
@@ -63,10 +63,10 @@
     </form>
 
     <!-- 产品列表（后端首屏渲染，后续筛选/排序/分页由 API 更新） -->
-    <div class="product-grid" id="productGrid" aria-live="polite">
+    <div class="product-grid pf-stagger-reveal" id="productGrid" aria-live="polite">
       {% if products %}
         {% for p in products %}
-        <article class="card" data-product-id="{{ p.id }}">
+        <article class="card pf-reveal" data-product-id="{{ p.id }}">
           <a class="card-img" href="{{ p.url }}" aria-label="{{ p.display_name }}">
             <img src="{{ p.img_url }}" alt="{{ p.display_name }}" loading="lazy">
             {% if p.display_badge %}<span class="card-badge">{{ p.display_badge }}</span>{% endif %}
@@ -82,12 +82,12 @@
         </article>
         {% endfor %}
       {% else %}
-        <p class="empty-state">{{ t.empty_products }}</p>
+        <p class="empty-state pf-reveal">{{ t.empty_products }}</p>
       {% endif %}
     </div>
 
     <!-- 分页（后端首屏渲染，JS 拦截后走 API） -->
-    <nav class="pagination" id="pagination" aria-label="{{ t.pagination_label }}">
+    <nav class="pagination pf-reveal" id="pagination" aria-label="{{ t.pagination_label }}">
       {% if prev_url %}
         <a class="page-btn" href="{{ prev_url }}" data-page="prev">{{ t.pagination_prev }}</a>
       {% else %}
@@ -106,5 +106,5 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/page-products.js') }}"></script>
+<script src="{{ url_for('static', filename='js/page-products.js', v=static_v('js/page-products.js')) }}"></script>
 {% endblock %}

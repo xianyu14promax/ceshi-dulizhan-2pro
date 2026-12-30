@@ -10,6 +10,10 @@ from tools.local_pg import ensure_database, ensure_local_postgres, local_databas
 
 TEST_DB_NAME = "purrfeeder_test"
 
+# 自动化测试一律走邮箱演示模式（devCode 直接返回），不读取本机 data/smtp_config.json，避免真实发信。
+# 用直接赋值而非 setdefault：即使外部环境预置了空值/其他值也必须强制覆盖。
+os.environ["PF_MAIL_FORCE_DEMO"] = "1"
+
 
 def test_database_url() -> str:
     url = (

@@ -591,7 +591,9 @@ class AdminApiTestCase(unittest.TestCase):
         self.assertEqual(products[1]["price"], 89.0)
         self.assertEqual(products[1]["stock"], 120)
         self.assertTrue(products[1]["onShelf"])
-        self.assertTrue(all(p["onShelf"] for p in products.values()))
+        # 重置会恢复种子的上下架状态：默认只有 12/13/15 三款停产/清仓款保持下架，其余全部上架
+        off_ids = {p["id"] for p in products.values() if not p["onShelf"]}
+        self.assertEqual(off_ids, {12, 13, 15})
         self.assertEqual(products[18]["onShelf"], True)
         users = self.admin.get("/api/admin/users").get_json()
         self.assertTrue(any(u["email"] == "persist@example.com" for u in users["list"]))
@@ -599,6 +601,155 @@ class AdminApiTestCase(unittest.TestCase):
         stats2 = self.admin.get("/api/admin/overview").get_json()["stats"]
         self.assertEqual(stats2["visitors"], 0)
         self.assertEqual(stats2["orderCount"], 0)
+
+    def test_orders_sort_pagination_and_carrier_consistency(self) -> None:
+        from purrfeeder.admin_api import CARRIERS, carrier_mismatch, detect_carrier
+
+        self.admin_login()
+        self.assertEqual(self.admin.post("/api/admin/demo/seed").status_code, 200)
+
+        # 不传 pageSize：保持旧行为，返回全部筛选结果（CSV 导出与旧脚本不受影响）
+        all_body = self.admin.get("/api/admin/orders").get_json()
+        self.assertEqual(len(all_body["list"]), 24)
+        self.assertEqual(all_body["filteredTotal"], 24)
+        # 演示订单的买家不再重复：24 笔订单对应 24 位不同买家（姓名 / 邮箱 / 地址各不相同）
+        self.assertEqual(len({o["email"] for o in all_body["list"]}), 24)
+        self.assertEqual(len({o["address"]["fName"] for o in all_body["list"]}), 24)
+        self.assertEqual(len({o["address"]["fAddr"] for o in all_body["list"]}), 24)
+        # 按下单时间倒序，且首屏 5 条与仪表盘「最新订单」一致（不再出现 12-26 后面跟着 12-25 的乱序）
+        dates = [o["createdAt"] for o in all_body["list"]]
+        self.assertEqual(dates, sorted(dates, reverse=True))
+        latest = self.admin.get("/api/admin/overview").get_json()["latestOrders"]
+        self.assertEqual([o["id"] for o in latest], [o["id"] for o in all_body["list"][:5]])
+
+        # 分页：每页 10 条 → 3 页（10 / 10 / 4）；页码越界自动收敛到末页
+        p1 = self.admin.get("/api/admin/orders?status=all&page=1&pageSize=10").get_json()
+        self.assertEqual((len(p1["list"]), p1["page"], p1["totalPages"], p1["filteredTotal"]), (10, 1, 3, 24))
+        self.assertEqual(p1["counts"], all_body["counts"])
+        p2 = self.admin.get("/api/admin/orders?status=all&page=2&pageSize=10").get_json()
+        p3 = self.admin.get("/api/admin/orders?status=all&page=3&pageSize=10").get_json()
+        self.assertEqual((len(p2["list"]), len(p3["list"]), p3["page"]), (10, 4, 3))
+        p99 = self.admin.get("/api/admin/orders?status=all&page=99&pageSize=10").get_json()
+        self.assertEqual(p99["page"], 3)
+        ids = [o["id"] for o in p1["list"] + p2["list"] + p3["list"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual(ids, [o["id"] for o in all_body["list"]])
+        # 筛选 + 分页：待发货 8 条 ≤ 每页 10 条 → 1 页
+        ship = self.admin.get("/api/admin/orders?status=0&page=1&pageSize=10").get_json()
+        self.assertEqual((len(ship["list"]), ship["totalPages"], ship["filteredTotal"]), (8, 1, 8))
+
+        # 物流：演示订单生成的单号必须与物流公司格式一致（不再出现 SF… 单号配 UPS / FedEx / DHL）
+        for o in all_body["list"]:
+            if o["trackingNo"]:
+                self.assertIsNone(carrier_mismatch(o["trackingNo"], o["shippingCarrier"]), o)
+                self.assertEqual(detect_carrier(o["trackingNo"]), o["shippingCarrier"], o)
+        self.assertEqual({o["shippingCarrier"] for o in all_body["list"] if o["trackingNo"]}, set(CARRIERS))
+
+        # 发货接口：单号格式属于别家承运商时拦截；不传物流公司时按单号格式自动识别
+        self.register_buyer()
+        order_no = self.place_order(self.buyer, [(16, "", 1)])["order"]["order_no"]
+        bad = self.admin.post(f"/api/admin/orders/{order_no}/ship", json={"trackingNo": "SF7000003151", "carrier": "UPS"})
+        self.assertEqual(bad.status_code, 400, bad.get_data(as_text=True))
+        self.assertEqual(bad.get_json()["code"], "carrier_mismatch")
+        self.assertIn("顺丰国际", bad.get_json()["error"])
+        bad2 = self.admin.post(f"/api/admin/orders/{order_no}/ship", json={"trackingNo": "1Z999AA11000003288", "carrier": "顺丰国际"})
+        self.assertEqual(bad2.status_code, 400, bad2.get_data(as_text=True))
+        auto = self.admin.post(f"/api/admin/orders/{order_no}/ship", json={"trackingNo": "SF7000003151"})
+        self.assertEqual(auto.status_code, 200, auto.get_data(as_text=True))
+        detail = self.admin.get(f"/api/admin/orders/{order_no}").get_json()["order"]
+        self.assertEqual(detail["shippingCarrier"], "顺丰国际")
+        self.assertEqual(detail["trackingNo"], "SF7000003151")
+
+    def test_logistics_route_for_order_detail_map(self) -> None:
+        """订单详情返回物流地图数据：按履约阶段推进进度，未发货返回 None，并随发货生成轨迹。"""
+        self.admin_login()
+        self.assertEqual(self.admin.post("/api/admin/demo/seed").status_code, 200)
+        demo = self.admin.get("/api/admin/orders").get_json()["list"]
+        delivered = next(o for o in demo if o["statusIndex"] == 3 and o["trackingNo"])
+        transit = next(o for o in demo if o["statusIndex"] == 2 and o["trackingNo"])
+        unshipped = next(o for o in demo if o["statusIndex"] == 0 and not o["trackingNo"])
+
+        d = self.admin.get(f"/api/admin/orders/{delivered['id']}").get_json()["order"]
+        rt = d["logisticsRoute"]
+        self.assertEqual(rt["stage"], "已签收")
+        self.assertEqual(rt["progress"], 1.0)
+        self.assertEqual([s["status"] for s in rt["steps"]], ["已签收", "运输中", "已发货"])
+        self.assertEqual(rt["trackingNo"], delivered["trackingNo"])
+        self.assertEqual(rt["carrier"], delivered["shippingCarrier"])
+        self.assertTrue(rt["origin"]["name"] and rt["hub"]["name"] and rt["destination"]["city"])
+        self.assertIn(delivered["address"]["fCity"], rt["destination"]["city"])
+        self.assertTrue(all(s["time"] and s["desc"] for s in rt["steps"]))
+        self.assertIn("签收", rt["eta"])
+
+        t = self.admin.get(f"/api/admin/orders/{transit['id']}").get_json()["order"]["logisticsRoute"]
+        self.assertEqual((t["stage"], t["progress"]), ("运输中", 0.66))
+        self.assertEqual([s["status"] for s in t["steps"]], ["运输中", "已发货"])
+        self.assertTrue(t["updatedAt"])
+
+        u = self.admin.get(f"/api/admin/orders/{unshipped['id']}").get_json()["order"]
+        self.assertIsNone(u["logisticsRoute"])
+
+        # 新订单发货后立即生成地图数据：已发货进度 0.28，物流公司 / 单号与详情一致
+        self.register_buyer()
+        order_no = self.place_order(self.buyer, [(1, "深青绿 · 3L", 1)])["order"]["order_no"]
+        before = self.admin.get(f"/api/admin/orders/{order_no}").get_json()["order"]
+        self.assertIsNone(before["logisticsRoute"])
+        r = self.admin.post(f"/api/admin/orders/{order_no}/ship", json={"trackingNo": "1Z999AA10000099999", "carrier": "UPS"})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        after = self.admin.get(f"/api/admin/orders/{order_no}").get_json()["order"]["logisticsRoute"]
+        self.assertEqual((after["stage"], after["progress"]), ("已发货", 0.28))
+        self.assertEqual(after["carrier"], "UPS")
+        self.assertEqual([s["status"] for s in after["steps"]], ["已发货"])
+        self.assertIn("UPS", after["hub"]["name"])
+
+    def test_products_create_delete_and_batch_shelf(self) -> None:
+        self.admin_login()
+        payload = {
+            "name": "PurrFeeder 智能喂食器 接口自测款", "price": 99.0, "originPrice": 129.0, "stock": 7,
+            "category": "main", "tag": "新品", "badge": "", "description": "后台新增接口自测",
+            "images": ["images/product_1.png"],
+        }
+        # 新增：返回 201，编号延续现有最大 id，字段与图片落库
+        r = self.admin.post("/api/admin/products", json=payload)
+        self.assertEqual(r.status_code, 201, r.get_data(as_text=True))
+        created = r.get_json()["product"]
+        pid = created["id"]
+        self.assertGreater(pid, 29)
+        self.assertEqual(created["name"], payload["name"])
+        self.assertEqual(created["price"], 99.0)
+        self.assertEqual(created["originPrice"], 129.0)
+        self.assertEqual(created["stock"], 7)
+        self.assertTrue(created["onShelf"])
+        self.assertEqual([x["url"] for x in created["images"]], ["images/product_1.png"])
+        # 非法输入：缺图 / 缺名称 / 划线价低于售价 / 无效品类 均被拒
+        self.assertEqual(self.admin.post("/api/admin/products", json={**payload, "images": []}).status_code, 400)
+        self.assertEqual(self.admin.post("/api/admin/products", json={**payload, "name": "  "}).status_code, 400)
+        self.assertEqual(self.admin.post("/api/admin/products", json={**payload, "originPrice": 50}).status_code, 400)
+        self.assertEqual(self.admin.post("/api/admin/products", json={**payload, "category": "nope"}).status_code, 400)
+        # 批量上架 / 下架
+        r = self.admin.post("/api/admin/products/batch-shelf", json={"ids": [pid], "onShelf": False})
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertEqual(r.get_json()["updated"], 1)
+        lst = {p["id"]: p for p in self.admin.get("/api/admin/products").get_json()["list"]}
+        self.assertFalse(lst[pid]["onShelf"])
+        r = self.admin.post("/api/admin/products/batch-shelf", json={"ids": [pid], "onShelf": True})
+        self.assertEqual(r.get_json()["updated"], 1)
+        lst = {p["id"]: p for p in self.admin.get("/api/admin/products").get_json()["list"]}
+        self.assertTrue(lst[pid]["onShelf"])
+        self.assertEqual(self.admin.post("/api/admin/products/batch-shelf", json={"ids": [], "onShelf": True}).status_code, 400)
+        # 未被引用的商品可删除，删除后列表不再包含它
+        r = self.admin.delete(f"/api/admin/products/{pid}")
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True))
+        self.assertNotIn(pid, {p["id"] for p in self.admin.get("/api/admin/products").get_json()["list"]})
+        self.assertEqual(self.admin.delete(f"/api/admin/products/{pid}").status_code, 404)
+        # 已被订单引用的商品不可删除：400 + 引导改为下架
+        self.register_buyer()
+        self.place_order(self.buyer, [(16, "", 1)])
+        r = self.admin.delete("/api/admin/products/16")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("无法删除", r.get_json()["error"])
+        self.assertIn("下架", r.get_json()["error"])
+        self.assertIn(16, {p["id"] for p in self.admin.get("/api/admin/products").get_json()["list"]})
 
 
 if __name__ == "__main__":

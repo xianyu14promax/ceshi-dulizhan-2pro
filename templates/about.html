@@ -269,7 +269,7 @@
         <p>{{ t.about_reviews_desc }}</p>
       </div>
       {% if review_count %}
-      <div class="about-reviews-score">
+      <div class="about-reviews-score" id="aboutReviewScore">
         <strong>{{ '%.1f'|format(review_avg) }}<small>{{ t.about_reviews_rating_out_of }}</small></strong>
         <div class="about-review-stars" aria-hidden="true">
           {% for i in range(1, 6) %}<svg class="{{ 'on' if review_avg >= i - 0.5 else '' }}" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
@@ -278,7 +278,7 @@
       </div>
       {% endif %}
     </div>
-    <div class="about-review-grid">
+    <div class="about-review-grid" id="aboutReviewGrid" data-ajax-endpoint="/api/about">
       {% for r in reviews %}
       <article class="about-review about-reveal">
         <div class="about-review-stars" aria-label="{{ t.rating_prefix }}{{ r.rating }}{{ t.rating_suffix }}">
@@ -378,6 +378,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/page-about.js', v=static_v('js/page-about.js')) }}"></script>
 <script>
 (function () {
   var rail = document.getElementById('aboutRail');

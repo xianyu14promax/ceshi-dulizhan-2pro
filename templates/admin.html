@@ -53,7 +53,7 @@
   .adm-brandbar { display: flex; align-items: center; gap: 8px; padding: 20px 16px 16px; border-bottom: 1px solid #EFEAE1; flex-shrink: 0; }
   .adm-logo { width: 28px; height: 28px; object-fit: contain; flex-shrink: 0; }
   .adm-brandbar b { font-size: 17px; color: #1F3A4D; letter-spacing: .2px; white-space: nowrap; }
-  .adm-nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+  .adm-nav { padding: 12px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; min-height: 0; overflow-y: auto; }
   .adm-nav a {
     display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 10px;
     color: #3F4B55; font-size: 14px; font-weight: 500; white-space: nowrap; transition: background .15s, color .15s;
@@ -67,16 +67,17 @@
     display: inline-flex; align-items: center; justify-content: center; line-height: 1;
   }
   .adm-nav a.active .adm-badge { background: #fff; color: #B4492F; }
-  .adm-side-foot { padding: 12px 14px 16px; border-top: 1px solid #EFEAE1; display: flex; flex-direction: column; gap: 6px; }
+  .adm-side-foot { padding: 10px 14px 14px; border-top: 1px solid #EFEAE1; display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; background: #fff; }
+  /* 底部两枚按钮拉开主次：返回商城是常规导航（描边次级），退出登录是弱化的文字型危险操作 */
   .adm-sidebar .adm-side-link {
     display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 0 12px; border-radius: 10px;
-    border: 1px solid #2F6B63; background: #2F6B63; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+    border: 1px solid #D6E4E1; background: #fff; color: #2F6B63; font-size: 14px; font-weight: 600; cursor: pointer;
     font-family: inherit; width: 100%; text-align: left; white-space: nowrap; transition: background .15s, border-color .15s, color .15s;
   }
   .adm-sidebar .adm-side-link svg { width: 18px; height: 18px; flex-shrink: 0; }
-  .adm-sidebar .adm-side-link:hover { background: #275C55; border-color: #275C55; color: #fff; }
-  .adm-sidebar .adm-side-link.adm-side-link-coral { border-color: #E07A5F; background: #E07A5F; color: #fff; }
-  .adm-sidebar .adm-side-link.adm-side-link-coral:hover { background: #D2694E; border-color: #D2694E; color: #fff; }
+  .adm-sidebar .adm-side-link:hover { background: #F1F7F5; border-color: #2F6B63; color: #245850; }
+  .adm-sidebar .adm-side-link.adm-side-link-coral { border-color: transparent; background: transparent; color: #B4492F; min-height: 38px; font-size: 13.5px; font-weight: 600; }
+  .adm-sidebar .adm-side-link.adm-side-link-coral:hover { background: #FDF1EF; border-color: transparent; color: #9A2E1A; }
 
   /* ---------------- 主区域 ---------------- */
   .adm-main { margin-left: 232px; min-width: 0; }
@@ -87,9 +88,26 @@
   .adm-topbar-title { min-width: 0; }
   .adm-topbar-title h1 { margin: 0; font-size: 19px; color: #1F3A4D; line-height: 1.3; }
   .adm-topbar-title p { margin: 2px 0 0; font-size: 12.5px; color: #5B6770; }
-  .adm-topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-  .adm-demo-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding-left: 10px; border-left: 1px solid #E5E1D8; }
-  .adm-demo-label { font-size: 11.5px; color: #5B6770; white-space: nowrap; }
+  .adm-topbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; min-width: 0; }
+  /* 顶栏「演示工具」下拉：把危险的重置操作收进菜单，避免贴边裁切与误触 */
+  .adm-more { position: relative; display: inline-block; }
+  .adm-more > summary { list-style: none; }
+  .adm-more > summary::-webkit-details-marker { display: none; }
+  .adm-more[open] > summary { border-color: #2F6B63; color: #2F6B63; background: #F1F7F5; }
+  .adm-more-panel {
+    position: absolute; right: 0; top: calc(100% + 6px); width: 286px; max-width: calc(100vw - 24px); z-index: 60;
+    background: #fff; border: 1px solid #E5E1D8; border-radius: 12px; box-shadow: 0 14px 34px rgba(31, 58, 77, .16); padding: 10px;
+  }
+  .adm-more-tip { margin: 2px 4px 8px; font-size: 11.5px; color: #5B6770; line-height: 1.6; }
+  .adm-more-item {
+    display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 9px 10px;
+    border-radius: 8px; border: 1px solid transparent; background: transparent; font-family: inherit;
+    font-size: 13px; font-weight: 600; color: #1F3A4D; cursor: pointer;
+  }
+  .adm-more-item span { font-size: 11.5px; font-weight: 400; color: #5B6770; line-height: 1.55; }
+  .adm-more-item:hover { background: #F7F5F0; }
+  .adm-more-item.danger { color: #B42318; }
+  .adm-more-item.danger:hover { background: #FDF1EF; border-color: #F1B5AC; }
   .adm-identity {
     display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 5px;
     border: 1px solid #E5E1D8; border-radius: 999px; font-size: 12.5px; color: #1F3A4D; background: #fff;
@@ -113,6 +131,10 @@
   .adm-btn.block { width: 100%; min-height: 42px; font-size: 14px; }
   .adm-btn:disabled { opacity: .5; cursor: not-allowed; }
   .adm-btn.active { background: #2F6B63; border-color: #2F6B63; color: #fff; }
+  .adm-btn.ghost { border-color: transparent; background: transparent; color: #2F6B63; padding: 0 8px; }
+  .adm-btn.ghost:hover { background: #F1F7F5; border-color: transparent; color: #245850; }
+  .adm-btn.ghost.danger { color: #B42318; }
+  .adm-btn.ghost.danger:hover { background: #FDF1EF; border-color: transparent; color: #9A2E1A; }
 
   .adm-card {
     background: #FFFFFF; border: 1px solid #E5E1D8; border-radius: 16px;
@@ -173,9 +195,36 @@
   .adm-done-text { font-size: 12px; color: #5B6770; font-weight: 600; }
   .adm-thumb { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #F7F5F0; display: block; flex-shrink: 0; }
   .adm-thumb.sm { width: 34px; height: 34px; border-radius: 6px; }
-  .adm-prod-name { font-weight: 600; color: #1F2937; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .adm-prod-name { font-weight: 600; color: #1F2937; max-width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .adm-prod-cat { display: inline-block; margin-top: 3px; font-size: 11px; color: #5B6770; background: #F3F6F5; padding: 1px 6px; border-radius: 6px; }
   .adm-origin { font-size: 11.5px; color: #5B6770; text-decoration: line-through; margin-top: 2px; }
+
+  /* 商品管理：汇总条 / 批量操作 / 排序 / 紧凑表格 */
+  .adm-bulkbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 8px; padding: 0 2px 12px; }
+  .adm-bulkbar .adm-spacer { flex: 1 1 0; }
+  .adm-bulk-summary { font-size: 12.5px; color: #3F4B55; }
+  .adm-bulk-summary b { color: #1F3A4D; }
+  .adm-bulk-selected { font-size: 12.5px; color: #2F6B63; font-weight: 600; margin-right: 2px; }
+  .adm-sort-wrap { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #5B6770; white-space: nowrap; margin-left: 4px; }
+  .adm-select-sm { height: 30px; font-size: 12.5px; padding: 0 6px; }
+  .adm-table-products th, .adm-table-products td { padding: 10px 10px; }
+  .adm-table-products th.adm-col-check, .adm-table-products td.adm-col-check { width: 34px; padding-right: 2px; text-align: center; }
+  .adm-check-box { width: 16px; height: 16px; accent-color: #2F6B63; cursor: pointer; vertical-align: middle; }
+  .adm-prod-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .adm-prod-main { min-width: 0; }
+  .adm-prod-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; margin-top: 3px; font-size: 11.5px; color: #3F4B55; }
+  .adm-prod-meta .sep { color: #9AA5AE; }
+  .adm-prod-meta .adm-meta-id { font-weight: 600; color: #5B6770; }
+  .adm-prod-meta .adm-prod-cat { margin-top: 0; }
+  .adm-price-now { font-weight: 700; color: #1F3A4D; font-size: 14px; white-space: nowrap; }
+  .adm-price-was { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; white-space: nowrap; }
+  .adm-price-was .adm-origin { margin-top: 0; }
+  .adm-price-off { display: inline-block; font-size: 11px; font-weight: 700; color: #B4492F; background: #FDECE7; border-radius: 5px; padding: 0 5px; line-height: 1.6; }
+  .adm-stock-num { font-variant-numeric: tabular-nums; }
+  .adm-stock-zero { color: #B42318; font-weight: 700; }
+  .adm-stock-low { color: #9A5B18; font-weight: 700; }
+  .adm-stock-hint { display: block; font-size: 11px; color: #5B6770; margin-top: 1px; }
+  .adm-sales-num { font-variant-numeric: tabular-nums; color: #1F2933; }
   .adm-reason { max-width: 220px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.5; }
   .adm-track-no { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; color: #1F3A4D; white-space: nowrap; }
   .adm-cell-sub.adm-nowrap { white-space: nowrap; }
@@ -325,7 +374,6 @@
     .adm-main { margin-left: 0; }
     .adm-topbar { padding: 12px 16px; }
     .adm-content { padding: 16px 12px 26px; }
-    .adm-demo-tools { padding-left: 0; border-left: 0; }
   }
   @media (max-width: 560px) {
     .adm-stats { gap: 10px; }
@@ -431,6 +479,10 @@
       </a>
     </nav>
     <div class="adm-side-foot">
+      <a class="adm-side-link" href="{{ url_for('views.admin_screen_page') }}" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.9 5.8 3.9 9.2s-1.3 6.6-3.9 9.2c-2.6-2.6-3.9-5.8-3.9-9.2S9.4 5.4 12 2.8Z"/></svg>
+        <span>全球数据大屏</span>
+      </a>
       <a class="adm-side-link" href="{{ url_for('views.home') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
         <span>返回前台商城</span>
@@ -449,13 +501,17 @@
         <p id="admPageSub">实时经营指标 · 转化漏斗 · 近 7 日订单趋势</p>
       </div>
       <div class="adm-topbar-actions">
-        <button class="adm-btn" type="button" id="admRefresh">刷新数据</button>
+        <button class="adm-btn" type="button" id="admRefresh" title="重新拉取当前模块的最新数据">刷新数据</button>
+        <button class="adm-btn" type="button" id="admSeedBtn" title="写入演示订单、售后与访客埋点（不会清除现有数据）">生成演示数据</button>
+        <details class="adm-more" id="admDemoMore">
+          <summary class="adm-btn" aria-haspopup="menu" title="演示与危险操作">演示工具 ▾</summary>
+          <div class="adm-more-panel" role="menu">
+            <p class="adm-more-tip">演示数据工具会直接写入数据库，仅用于答辩演示。</p>
+            <button class="adm-more-item danger" type="button" id="admResetBtn" role="menuitem">重置业务数据<span>清空订单 / 售后 / 埋点，恢复商品、评论、优惠码默认值（不可撤销）</span></button>
+          </div>
+        </details>
+        <a class="adm-btn" href="{{ url_for('views.admin_screen_page') }}" target="_blank" rel="noopener" id="admScreenBtn" title="新窗口打开全球数据大屏：世界地图 + 全球订单/销售分布">全球数据大屏</a>
         <span class="adm-identity"><span class="adm-avatar">管</span>管理员</span>
-        <div class="adm-demo-tools">
-          <span class="adm-demo-label">演示数据工具（写入数据库）</span>
-          <button class="adm-btn" type="button" id="admSeedBtn">生成演示数据</button>
-          <button class="adm-btn danger" type="button" id="admResetBtn">重置业务数据</button>
-        </div>
       </div>
     </header>
 
@@ -492,7 +548,7 @@
               <p><b>演示提示：</b>可点击右上角「生成演示数据」快速填充漏斗与订单图表；也可打开左侧「前台商城」另开一个窗口真实下单，本页会自动刷新。</p>
               <ol class="adm-guide-list">
                 <li>右上角点「生成演示数据」并确认：看板立即出现约 1000 访客、24 笔订单与 2 条待审核售后。</li>
-                <li>另开一个浏览器窗口打开前台商城：加购「$89 主机 + $29 双碗」→ 输入 PURR10 → 应付 $106.20 → 提交订单并在模拟收银台完成支付。</li>
+                <li>另开一个浏览器窗口打开前台商城：任选 1 件在架主机 + 1 件在架配件 → 输入优惠码 PURR10 → 提交订单并在模拟收银台完成支付。</li>
                 <li>回到本后台「订单管理」：新订单不刷新页面即出现在「待发货」列表顶部，点「发货」填单号提交。</li>
                 <li>切回前台「账户」页：订单卡片自动从「已下单」变为「已发货」并显示物流单号。</li>
                 <li>在「售后审核」通过 / 驳回申请：前台账户页同步显示审核状态与审核备注。</li>
@@ -519,13 +575,34 @@
             <option value="soldout">已售罄（= 0）</option>
           </select>
           <input class="adm-input adm-search" id="prodKeyword" type="search" placeholder="搜索商品名称或编号" aria-label="搜索商品">
+          <button class="adm-btn ghost" type="button" id="prodResetBtn" title="清空关键词并恢复全部分类 / 状态">重置筛选</button>
           <span class="adm-spacer"></span>
+          <button class="adm-btn primary" type="button" id="prodNewBtn">＋ 新增商品</button>
           <button class="adm-btn" type="button" id="prodCatMgrBtn">品类管理</button>
-          <button class="adm-btn" type="button" id="prodRestockBtn">全部补货至默认库存</button>
+          <button class="adm-btn" type="button" id="prodRestockBtn" title="把当前筛选出的商品恢复为默认库存（主机 120，其余 100）">全部补货至默认库存</button>
         </div>
         <div class="adm-card" style="padding:14px 16px">
+          <div class="adm-bulkbar" id="prodBulkBar">
+            <span class="adm-bulk-summary" id="prodSummary"></span>
+            <span class="adm-spacer"></span>
+            <span class="adm-bulk-selected" id="prodSelectedInfo" hidden></span>
+            <button class="adm-btn sm" type="button" data-prod-bulk="on" disabled>批量上架</button>
+            <button class="adm-btn sm" type="button" data-prod-bulk="off" disabled>批量下架</button>
+            <button class="adm-btn sm" type="button" data-prod-bulk="restock" disabled>批量补货</button>
+            <button class="adm-btn sm danger" type="button" data-prod-bulk="delete" disabled>批量删除</button>
+            <label class="adm-sort-wrap" for="prodSort">排序
+              <select class="adm-select adm-select-sm" id="prodSort" aria-label="排序方式">
+                <option value="id">默认（编号）</option>
+                <option value="price-asc">价格从低到高</option>
+                <option value="price-desc">价格从高到低</option>
+                <option value="stock-asc">库存从少到多</option>
+                <option value="stock-desc">库存从多到少</option>
+                <option value="sales-desc">销量从高到低</option>
+              </select>
+            </label>
+          </div>
           <div class="adm-table-wrap" style="border:0; border-radius:8px">
-            <table class="adm-table" id="prodTable" style="min-width:980px"></table>
+            <table class="adm-table adm-table-products" id="prodTable" style="min-width:980px"></table>
           </div>
           <div class="adm-pager" id="prodPager"></div>
         </div>
@@ -537,13 +614,18 @@
         <div class="adm-toolbar">
           <input class="adm-input adm-search" id="orderKeyword" type="search" placeholder="搜索订单号 / 买家邮箱 / 收货人姓名" aria-label="搜索订单">
           <span class="adm-spacer"></span>
-          <button class="adm-btn" type="button" id="orderExportBtn">导出 CSV</button>
+          <button class="adm-btn" type="button" id="orderBatchSignBtn" hidden>批量确认签收</button>
+          <button class="adm-btn" type="button" id="orderExportBtn" title="按当前状态 Tab 与搜索词导出全部筛选结果（不受分页影响）">导出 CSV</button>
           <button class="adm-btn" type="button" id="orderRefreshBtn">刷新</button>
         </div>
         <div class="adm-card" style="padding:14px 16px">
           <div class="adm-table-wrap" style="border:0; border-radius:8px">
-            <table class="adm-table" id="orderTable" style="min-width:1120px"></table>
+            <table class="adm-table adm-table-orders" id="orderTable"></table>
           </div>
+        </div>
+        <div class="adm-order-foot">
+          <div class="adm-order-sum" id="orderSummary"></div>
+          <div class="adm-pager adm-order-pager" id="orderPager"></div>
         </div>
       </section>
 

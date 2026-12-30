@@ -116,6 +116,7 @@
           const empty = document.getElementById('reviewEmpty');
           if (empty) empty.remove();
           list.insertBefore(buildReviewNode(rv), list.firstChild);
+          list.dataset.userEdited = '1';
           list.scrollTop = 0;
         }
         textEl.value = '';
@@ -326,9 +327,9 @@
       status: document.getElementById('appStatus'),
       duration: 4500,
       steps: [
-        PF.t('detail_app_step1', '正在演示 <b>多宠数据</b>：每只宠物吃了多少一目了然'),
-        PF.t('detail_app_step2', '正在演示 <b>喂食计划</b>：按体重和餐次分配'),
-        PF.t('detail_app_step3', '正在演示 <b>卡粮提醒</b>：出粮异常即时推送'),
+        PF.t('detail_app_step1', '正在演示 多宠数据：每只宠物吃了多少一目了然'),
+        PF.t('detail_app_step2', '正在演示 喂食计划：按体重和餐次分配'),
+        PF.t('detail_app_step3', '正在演示 卡粮提醒：出粮异常即时推送'),
       ],
       finalText: PF.t('detail_app_final', '演示完成 · 已展示多宠数据、喂食计划、卡粮提醒'),
       playingLabel: PF.t('detail_app_playing', 'App 演示中…'),
@@ -382,4 +383,142 @@
     });
   }
   renderPrivacy();
+
+  /* ---------- 详情长图区（.story）：点击图片打开全屏 lightbox，点击 / ESC 关闭 ---------- */
+  const storySection = document.querySelector('.story');
+  if (storySection) {
+    let lightbox = null;
+    let lightboxImg = null;
+    let lastFocused = null;
+
+    function ensureLightbox() {
+      if (lightbox) return lightbox;
+      lightbox = document.createElement('div');
+      lightbox.className = 'story-lightbox';
+      lightbox.id = 'storyLightbox';
+      lightbox.setAttribute('role', 'dialog');
+      lightbox.setAttribute('aria-modal', 'true');
+      lightbox.setAttribute('aria-label', PF.t('story_lightbox_hint', '点击任意处或按 ESC 关闭'));
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'story-lightbox-close';
+      closeBtn.setAttribute('aria-label', PF.t('story_lightbox_close', '关闭大图'));
+      closeBtn.textContent = '×';
+
+      lightboxImg = document.createElement('img');
+      lightboxImg.className = 'story-lightbox-img';
+      lightboxImg.alt = '';
+
+      const hint = document.createElement('span');
+      hint.className = 'story-lightbox-hint';
+      hint.textContent = PF.t('story_lightbox_hint', '点击任意处或按 ESC 关闭');
+
+      lightbox.appendChild(closeBtn);
+      lightbox.appendChild(lightboxImg);
+      lightbox.appendChild(hint);
+      document.body.appendChild(lightbox);
+
+      lightbox.addEventListener('click', closeLightbox);
+      return lightbox;
+    }
+
+    function openLightbox(src, alt) {
+      lastFocused = document.activeElement;
+      ensureLightbox();
+      lightboxImg.src = src;
+      lightboxImg.alt = alt || '';
+      lightbox.classList.add('open');
+      document.documentElement.style.overflow = 'hidden';
+      const closeBtn = lightbox.querySelector('.story-lightbox-close');
+      if (closeBtn) closeBtn.focus();
+    }
+
+    function closeLightbox() {
+      if (!lightbox || !lightbox.classList.contains('open')) return;
+      lightbox.classList.remove('open');
+      lightboxImg.removeAttribute('src');
+      document.documentElement.style.overflow = '';
+      if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+    }
+
+    storySection.addEventListener('click', function (e) {
+      const img = e.target.closest('img');
+      if (!img || !storySection.contains(img)) return;
+      openLightbox(img.currentSrc || img.src, img.alt);
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closeLightbox();
+    });
+  }
+
+  /* ---------- 评价列表：按商品 ID（路径参数）从 /api/products/<id>/reviews 异步加载 reviews 表 ----------
+     首屏评价仍由后端渲染兜底；用户刚发表过评价（data-user-edited）时不覆盖，避免把新评价刷掉。 */
+  (function initReviewList() {
+    const list = document.getElementById('reviewList');
+    if (!list || !window.PFAjax) return;
+    const i18n = (window.PF_BOOTSTRAP && PF_BOOTSTRAP.i18n) || {};
+    const emptyText = i18n.detail_reviews_empty || '暂无评价';
+
+    function reviewNode(rv) {
+      const item = document.createElement('article');
+      item.className = 'review-item';
+      item.dataset.reviewId = String(rv.id || '');
+      const top = document.createElement('div');
+      top.className = 'review-item-top';
+      const author = document.createElement('strong');
+      author.className = 'review-item-author';
+      author.textContent = rv.display_author || rv.author || '';
+      const stars = document.createElement('span');
+      stars.className = 'review-item-stars';
+      const rating = Number(rv.rating || 0);
+      stars.setAttribute('aria-label', PF.t('rating_prefix', '评分 ') + rating + PF.t('rating_suffix', ' 分'));
+      for (let i = 1; i <= 5; i += 1) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        if (rating >= i) svg.setAttribute('class', 'on');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z');
+        svg.appendChild(path);
+        stars.appendChild(svg);
+      }
+      top.appendChild(author);
+      top.appendChild(stars);
+      const p = document.createElement('p');
+      p.className = 'review-item-text';
+      p.textContent = rv.display_text || rv.text || '';
+      const meta = document.createElement('div');
+      meta.className = 'review-item-meta';
+      meta.textContent = [rv.display_location || rv.location, rv.display_variant_label || rv.variant_label, rv.created_at].filter(Boolean).join(' · ');
+      item.appendChild(top);
+      item.appendChild(p);
+      item.appendChild(meta);
+      item.setAttribute('data-review-source', 'json');
+      return item;
+    }
+
+    window.PFAjax.loadBlock(list, {
+      url: '/api/products/' + productId + '/reviews',
+      name: 'detail-reviews',
+      errorContainer: list.parentNode,
+      render: function (data, el) {
+        if (el.dataset.userEdited === '1') return;
+        const reviews = data.reviews || [];
+        el.innerHTML = '';
+        if (!reviews.length) {
+          const p = document.createElement('p');
+          p.className = 'review-empty';
+          p.id = 'reviewEmpty';
+          p.textContent = emptyText;
+          el.appendChild(p);
+          return;
+        }
+        const frag = document.createDocumentFragment();
+        reviews.forEach(function (rv) { frag.appendChild(reviewNode(rv)); });
+        el.appendChild(frag);
+      },
+    });
+  })();
 })();

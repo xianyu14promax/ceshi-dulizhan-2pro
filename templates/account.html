@@ -1,18 +1,8 @@
 {% extends 'base.html' %}
 {% block content %}
 <main class="container">
-  <section class="acct-gate" id="acctGate" {{ 'hidden' if current_user else '' }}>
-    <span class="eyebrow">{{ t.account_eyebrow }}</span>
-    <h1>{{ t.account_gate_title }}</h1>
-    <p>{{ t.account_gate_desc }}</p>
-    <div class="acct-gate-actions">
-      <a class="primary" href="{{ url_for('views.login', next='/account') }}">{{ t.account_gate_login }}</a>
-      <a class="ghost" href="{{ url_for('views.login', next='/account') }}#register">{{ t.account_gate_register }}</a>
-    </div>
-  </section>
-
-  <div class="acct-layout" id="acctApp" {{ '' if current_user else 'hidden' }}>
-    <aside class="acct-side">
+  <div class="acct-layout" id="acctApp">
+    <aside class="acct-side pf-load-left">
       <div class="acct-user">
         <span class="acct-avatar" id="acctAvatar" aria-hidden="true">{{ ((current_user.name or t.account_avatar_fallback)[:1]) if current_user else t.account_avatar_fallback }}</span>
         <div>
@@ -29,14 +19,14 @@
       <button class="acct-logout" id="acctLogout" type="button">{{ t.account_logout }}</button>
     </aside>
 
-    <div class="acct-main">
+    <div class="acct-main pf-load-soft" style="--d: 110ms">
       <section class="acct-panel" id="orders">
         <h2>{{ t.account_orders_title }}</h2>
         <p class="sub">{{ t.account_orders_sub }}</p>
-        <div id="ordersList">
+        <div id="ordersList" class="pf-stagger-reveal">
           {% if orders %}
             {% for o in orders %}
-            <article class="order-card{{ ' is-unpaid' if o.unpaid else '' }}" data-order-no="{{ o.order_no }}" data-status="{{ o.status }}" data-pay-status="{{ o.payStatus or '' }}">
+            <article class="order-card pf-reveal pf-soft{{ ' is-unpaid' if o.unpaid else '' }}" data-order-no="{{ o.order_no }}" data-status="{{ o.status }}" data-pay-status="{{ o.payStatus or '' }}">
               <div class="order-head">
                 <b>{{ t.account_order_prefix }}{{ o.order_no }}</b>
                 <span class="order-status{{ ' pending' if o.unpaid else (' cancelled' if o.cancelled else '') }}">{{ o.display_status }}</span>
@@ -55,7 +45,6 @@
               </div>
               <div class="order-foot">
                 <span>{{ o.display_payment_name }}{% if o.display_pay_channel_name and o.display_pay_channel_name != o.display_payment_name %} · {{ o.display_pay_channel_name }}{% endif %}{% if o.email %} · {{ o.email }}{% endif %}</span>
-                <b>${{ '%.2f'|format(o.total) }}</b>
               </div>
               {% if o.unpaid %}
               <div class="order-pay-actions">
@@ -76,7 +65,7 @@
             </article>
             {% endfor %}
           {% else %}
-            <div class="acct-empty">
+            <div class="acct-empty pf-reveal pf-soft">
               <b>{{ t.account_no_orders_title }}</b><br>
               {{ t.account_no_orders_desc }}
               <br><a href="{{ url_for('views.products') }}">{{ t.account_shop }}</a>

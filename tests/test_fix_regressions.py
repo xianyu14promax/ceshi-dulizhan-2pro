@@ -126,7 +126,7 @@ class FixRegressionsTestCase(unittest.TestCase):
         self.assertEqual((s["orderCount"], s["revenue"], s["conversionRate"], s["purchaseOrders"]), (0, 0.0, 0.0, 0))
         self.assertEqual(s["cartAbandonRate"], 100.0)
 
-        # 同一访客真正支付 2 笔：paid 访客 1 / 总访客 1 = 100%，订单 2 笔，金额 2×109
+        # 同一访客真正支付 2 笔：paid 访客 1 / 总访客 1 = 100%，订单 2 笔，金额 2×119（商品 2 售价 $119）
         paid_nos = []
         for _ in range(2):
             r = self._place(self.buyer, 2, "wechat", "visitor_a")
@@ -134,7 +134,7 @@ class FixRegressionsTestCase(unittest.TestCase):
             paid_nos.append(r["orderNo"])
         s = self._stats()
         self.assertEqual(s["orderCount"], 2)
-        self.assertEqual(s["revenue"], 218.0)
+        self.assertEqual(s["revenue"], 238.0)
         self.assertEqual(s["conversionRate"], 100.0)
         self.assertEqual(s["purchaseUsers"], 1)
         self.assertEqual(s["purchaseOrders"], 2)
@@ -154,7 +154,7 @@ class FixRegressionsTestCase(unittest.TestCase):
         self.assertEqual(s["visitors"], 2)
         self.assertEqual(s["checkoutUsers"], 2)
         self.assertEqual(s["orderCount"], 2)
-        self.assertEqual(s["revenue"], 218.0)
+        self.assertEqual(s["revenue"], 238.0)
         self.assertEqual(s["conversionRate"], 50.0)
         self.assertEqual(s["cartAbandonRate"], 50.0)
         self.assertLessEqual(s["conversionRate"], 100.0)
@@ -167,7 +167,7 @@ class FixRegressionsTestCase(unittest.TestCase):
             conn.commit()
         s = self._stats()
         self.assertEqual(s["orderCount"], 1)
-        self.assertEqual(s["revenue"], 109.0)
+        self.assertEqual(s["revenue"], 119.0)
         self.assertEqual(s["conversionRate"], 50.0)
 
     # ------------------------------------------------------------------ 3. PayPal 也走收银台，首次成功才写 purchase
@@ -203,7 +203,7 @@ class FixRegressionsTestCase(unittest.TestCase):
         self.assertTrue(first_res.get_json()["firstPaid"])
         s = self._stats()
         self.assertEqual(s["orderCount"], 1)
-        self.assertEqual(s["revenue"], 109.0)
+        self.assertEqual(s["revenue"], 119.0)
         self.assertEqual(s["conversionRate"], 100.0)
         self.assertEqual(s["purchaseUsers"], 1)
         self.assertEqual(s["funnel"][-1]["name"], "支付成功")

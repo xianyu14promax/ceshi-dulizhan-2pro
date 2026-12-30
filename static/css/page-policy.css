@@ -50,6 +50,9 @@
     .policy-table th, .policy-table td { border: 1px solid var(--line); padding: 10px 12px; text-align: left; line-height: 1.65; vertical-align: top; }
     .policy-table th { background: #F7F5F0; color: var(--ink-deep); font-weight: 700; }
     .policy-btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    a.policy-btn { display: inline-flex; align-items: center; text-decoration: none; width: fit-content; }
+    .policy-sec a.policy-btn { color: #fff; text-decoration: none; }
+    .policy-sec a.policy-btn:hover { color: #fff; background: #245850; }
     .policy-btn:hover { background: #245850; }
     @media (max-width: 860px) {
       .policy-layout { grid-template-columns: 1fr; }

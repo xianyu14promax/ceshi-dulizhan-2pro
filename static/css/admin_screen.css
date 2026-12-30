@@ -1,0 +1,360 @@
+/* =====================================================================
+   PurrFeeder 全球数据大屏（独立全屏页，1920×1080 设计稿，rem 等比缩放）
+   配色：深墨绿底 + 青绿主色（品牌色 #3fe0b0）+ 金色点缀，区别于蓝紫模板
+   ===================================================================== */
+html {
+  /* 1920 宽时 1rem = 16px；1440 时约 12px；做等比缩放，clamp 防止过小 */
+  font-size: clamp(10.5px, 0.8333vw, 22px);
+}
+html, body { margin: 0; padding: 0; height: 100%; }
+body.scr {
+  box-sizing: border-box;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: .7rem;
+  padding: 0 1.15rem .85rem;
+  position: relative;
+  color: #e9fff8;
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Segoe UI", Arial, sans-serif;
+  font-size: .82rem;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(ellipse 90% 60% at 50% -12%, rgba(34, 132, 108, .42), transparent 62%),
+    radial-gradient(ellipse 55% 45% at 8% 105%, rgba(20, 92, 78, .35), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 95% 100%, rgba(16, 70, 84, .32), transparent 70%),
+    #04120f;
+}
+body.scr *, body.scr *::before, body.scr *::after { box-sizing: border-box; }
+body.scr [hidden] { display: none !important; }
+body.scr a { color: inherit; text-decoration: none; }
+body.scr button { font-family: inherit; }
+
+/* 星点 + 网格底纹（纯 CSS，无外部图片） */
+body.scr::before {
+  content: "";
+  position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image:
+    linear-gradient(rgba(63, 224, 176, .045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(63, 224, 176, .045) 1px, transparent 1px),
+    radial-gradient(rgba(160, 255, 228, .55) .7px, transparent .8px),
+    radial-gradient(rgba(160, 255, 228, .35) .6px, transparent .7px);
+  background-size: 3.4rem 3.4rem, 3.4rem 3.4rem, 9.3rem 9.3rem, 13.7rem 13.7rem;
+  background-position: 0 0, 0 0, 1.2rem 2.4rem, 5.5rem 1.1rem;
+  mask-image: radial-gradient(ellipse 100% 90% at 50% 40%, #000 40%, rgba(0, 0, 0, .35) 100%);
+}
+body.scr > *:not(.scr-gate) { position: relative; z-index: 1; }
+
+/* ============================ 顶栏 ============================ */
+.scr-head {
+  flex: none;
+  height: 4.1rem;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
+  position: relative;
+}
+.scr-head::after {
+  content: "";
+  position: absolute; left: -.6rem; right: -.6rem; bottom: -.35rem; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(63, 224, 176, .55) 22%, rgba(255, 212, 121, .7) 50%, rgba(63, 224, 176, .55) 78%, transparent);
+}
+.scr-brand { display: flex; align-items: center; gap: .6rem; min-width: 0; }
+.scr-brand img { width: 2.2rem; height: 2.2rem; object-fit: contain; filter: drop-shadow(0 0 .5rem rgba(63, 224, 176, .45)); }
+.scr-brand-t { display: flex; flex-direction: column; line-height: 1.15; }
+.scr-brand-t b { font-size: 1.18rem; letter-spacing: .04em; color: #f4fffb; font-weight: 700; }
+.scr-brand-t span { font-size: .56rem; letter-spacing: .24em; color: rgba(63, 224, 176, .85); font-weight: 600; }
+
+.scr-title { text-align: center; min-width: 0; }
+.scr-title h1 {
+  margin: 0;
+  font-size: 1.86rem;
+  font-weight: 800;
+  letter-spacing: .18em;
+  line-height: 1.2;
+  background: linear-gradient(180deg, #ffffff 10%, #8ff5cf 55%, #3fe0b0 100%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 .9rem rgba(63, 224, 176, .35));
+}
+.scr-title p { margin: .15rem 0 0; font-size: .55rem; letter-spacing: .3em; color: rgba(196, 236, 225, .58); font-weight: 600; }
+
+.scr-head-r { display: flex; align-items: center; justify-content: flex-end; gap: .55rem; min-width: 0; }
+.scr-live {
+  display: inline-flex; align-items: center; gap: .32rem;
+  padding: .18rem .55rem; border-radius: 999px;
+  border: 1px solid rgba(63, 224, 176, .45); background: rgba(63, 224, 176, .10);
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: .62rem; font-weight: 700; letter-spacing: .12em; color: #7ff0c6;
+}
+.scr-live i { width: .42rem; height: .42rem; border-radius: 50%; background: #3fe0b0; box-shadow: 0 0 .5rem #3fe0b0; animation: scrPulse 1.6s ease-in-out infinite; }
+.scr-live em { font-style: normal; }
+.scr-live.off { border-color: rgba(255, 138, 115, .55); background: rgba(255, 138, 115, .12); color: #ffb3a2; }
+.scr-live.off i { background: #ff8a73; box-shadow: 0 0 .5rem #ff8a73; animation: none; }
+@keyframes scrPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.72); } }
+
+.scr-clock { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.12; margin: 0 .15rem; }
+.scr-clock b {
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: 1.22rem; font-weight: 700; letter-spacing: .07em; color: #ffd479;
+  font-variant-numeric: tabular-nums; text-shadow: 0 0 .7rem rgba(255, 212, 121, .35);
+}
+.scr-clock span { font-size: .6rem; color: rgba(196, 236, 225, .66); letter-spacing: .04em; white-space: nowrap; }
+
+.scr-hbtn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 1.95rem; padding: 0 .8rem; border-radius: .4rem;
+  border: 1px solid rgba(63, 224, 176, .38); background: rgba(9, 40, 34, .7);
+  color: #c8f4e7; font-size: .7rem; font-weight: 600; letter-spacing: .04em;
+  cursor: pointer; white-space: nowrap; transition: all .18s;
+}
+.scr-hbtn:hover { border-color: #3fe0b0; color: #fff; background: rgba(24, 104, 86, .8); box-shadow: 0 0 .8rem rgba(63, 224, 176, .35); }
+
+/* ============================ KPI 条 ============================ */
+.scr-kpis { flex: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .7rem; }
+.kpi {
+  position: relative; display: flex; align-items: center; gap: .62rem;
+  padding: .58rem .78rem .56rem;
+  border: 1px solid rgba(63, 224, 176, .20); border-radius: .55rem;
+  background: linear-gradient(180deg, rgba(16, 62, 53, .82), rgba(7, 31, 27, .9));
+  overflow: hidden; min-width: 0;
+}
+.kpi::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: .18rem;
+  background: var(--c, #3fe0b0); box-shadow: 0 0 .6rem var(--c, #3fe0b0); opacity: .9;
+}
+.kpi::after {
+  content: ""; position: absolute; right: -.9rem; top: -.9rem; width: 3.6rem; height: 3.6rem; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--c, #3fe0b0) 30%, transparent), transparent 70%);
+  opacity: .5; pointer-events: none;
+}
+.kpi-ico {
+  flex: none; width: 2.25rem; height: 2.25rem; border-radius: .48rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--c, #3fe0b0); background: rgba(255, 255, 255, .045);
+  border: 1px solid color-mix(in srgb, var(--c, #3fe0b0) 40%, transparent);
+}
+.kpi-ico svg { width: 1.25rem; height: 1.25rem; }
+.kpi-t { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.kpi-t em {
+  font-style: normal; font-size: .66rem; color: rgba(200, 238, 228, .68); letter-spacing: .04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.kpi-t b {
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: 1.62rem; font-weight: 700; color: #f2fffb; letter-spacing: .01em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  text-shadow: 0 0 .9rem color-mix(in srgb, var(--c, #3fe0b0) 45%, transparent);
+  overflow: hidden; text-overflow: ellipsis;
+}
+.kpi-t i {
+  font-style: normal; font-family: "Bahnschrift", "DIN Alternate", Arial, sans-serif;
+  font-size: .5rem; letter-spacing: .14em; color: rgba(196, 236, 225, .36); font-weight: 600;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ============================ 主网格 ============================ */
+.scr-grid {
+  flex: 1 1 auto; min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 24.5%) minmax(0, 1fr) minmax(0, 26%);
+  gap: .7rem;
+}
+.scr-col { display: flex; flex-direction: column; gap: .7rem; min-height: 0; min-width: 0; }
+
+.scr-l .p-cont { flex: 0 0 36%; }
+.scr-l .p-rank { flex: 1 1 0; }
+.scr-c .p-map { flex: 1 1 0; }
+.scr-c .p-trend { flex: 0 0 30%; }
+.scr-r .p-status { flex: 0 0 21%; }
+.scr-r .p-prod { flex: 0 0 27%; }
+.scr-r .p-orders { flex: 1 1 0; }
+
+/* 面板 */
+.panel {
+  position: relative; min-height: 0; min-width: 0; overflow: hidden;
+  display: flex; flex-direction: column;
+  padding: .34rem .72rem .55rem;
+  border: 1px solid rgba(63, 224, 176, .19); border-radius: .55rem;
+  background:
+    linear-gradient(180deg, rgba(13, 51, 44, .74), rgba(5, 24, 21, .82));
+  box-shadow: inset 0 0 2.4rem rgba(20, 96, 80, .16);
+}
+/* 四角 L 形角标（借 006/013 大屏的角标面板语言，去掉花哨底图） */
+.panel::before, .panel::after {
+  content: ""; position: absolute; width: .74rem; height: .74rem; pointer-events: none;
+  border: 2px solid #3fe0b0; opacity: .8;
+}
+.panel::before { left: -1px; top: -1px; border-right: 0; border-bottom: 0; border-top-left-radius: .55rem; }
+.panel::after { right: -1px; bottom: -1px; border-left: 0; border-top: 0; border-bottom-right-radius: .55rem; }
+
+.pt {
+  flex: none; margin: 0 0 .22rem; display: flex; align-items: center; gap: .42rem;
+  padding: .1rem .45rem .12rem 0; min-width: 0;
+}
+.pt > i {
+  flex: none; width: .46rem; height: .46rem; transform: rotate(45deg); border-radius: 1px;
+  background: #3fe0b0; box-shadow: 0 0 .55rem #3fe0b0;
+}
+.pt {
+  /* 胶囊式标题条：左实色竖条 + 右侧渐隐底 */
+  font-size: .86rem; font-weight: 700; letter-spacing: .03em; color: #f2fffb; white-space: nowrap;
+  background: linear-gradient(90deg, rgba(63, 224, 176, .17), rgba(63, 224, 176, .05) 46%, transparent 78%);
+  border-left: .16rem solid #3fe0b0; border-radius: .18rem; padding-left: .5rem;
+}
+.pt u {
+  text-decoration: none; font-family: "Bahnschrift", "DIN Alternate", Arial, sans-serif;
+  font-size: .56rem; letter-spacing: .15em; color: rgba(196, 236, 225, .42); font-weight: 600;
+  margin-left: .16rem; overflow: hidden; text-overflow: ellipsis;
+}
+.pt-r { margin-left: auto; padding-right: .3rem; font-size: .62rem; font-weight: 500; color: rgba(196, 236, 225, .68); letter-spacing: .02em; }
+
+.chart-wrap { position: relative; flex: 1 1 auto; min-height: 0; }
+.chart { flex: 1 1 auto; min-height: 0; width: 100%; height: 100%; }
+
+/* 环形图中心文字 */
+.donut-c {
+  position: absolute; left: 31%; top: 53%; transform: translate(-50%, -50%);
+  text-align: center; pointer-events: none; line-height: 1.1;
+}
+.donut-c b {
+  display: block; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: 1.55rem; font-weight: 700; color: #ffd479; text-shadow: 0 0 .7rem rgba(255, 212, 121, .4);
+}
+.donut-c i { font-style: normal; font-size: .6rem; color: rgba(196, 236, 225, .62); letter-spacing: .08em; }
+
+/* 空状态提示（覆盖在地图上） */
+.scr-empty {
+  position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%);
+  padding: .7rem 1.1rem; border-radius: .5rem; text-align: center;
+  border: 1px dashed rgba(255, 212, 121, .55); background: rgba(8, 30, 26, .88);
+  color: #ffe1a6; font-size: .78rem; white-space: nowrap; max-width: 92%;
+}
+
+/* ============================ 国家排行 ============================ */
+.rank {
+  list-style: none; margin: 0; padding: 0;
+  flex: 1 1 auto; min-height: 0; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: space-between;
+}
+.rank li {
+  display: grid; grid-template-columns: 1.42rem 4.9rem minmax(0, 1fr) auto; align-items: center; gap: .42rem;
+  font-size: .76rem; min-height: 1.18rem;
+}
+.rank .no {
+  width: 1.3rem; height: 1.18rem; border-radius: .24rem; display: inline-flex; align-items: center; justify-content: center;
+  font-family: "Bahnschrift", "DIN Alternate", Arial, sans-serif; font-size: .66rem; font-weight: 700;
+  color: #9fd8c8; background: rgba(63, 224, 176, .10); border: 1px solid rgba(63, 224, 176, .22);
+}
+.rank li:nth-child(1) .no { background: linear-gradient(135deg, #ffd479, #ff8a73); color: #1c0d04; border-color: transparent; }
+.rank li:nth-child(2) .no { background: linear-gradient(135deg, #d7f5ee, #8fd6c4); color: #06231d; border-color: transparent; }
+.rank li:nth-child(3) .no { background: linear-gradient(135deg, #f0b98a, #c97f4b); color: #210d02; border-color: transparent; }
+.rank .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #e9fff8; font-weight: 600; }
+.rank .nm small { color: rgba(196, 236, 225, .45); font-weight: 400; font-size: .6rem; margin-left: .22rem; }
+.rank .bar { height: .42rem; border-radius: 999px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.rank .bar i {
+  display: block; height: 100%; width: 0; border-radius: 999px;
+  background: linear-gradient(90deg, #16705c, #3fe0b0 70%, #a5ffe0);
+  box-shadow: 0 0 .4rem rgba(63, 224, 176, .55);
+  transition: width .9s cubic-bezier(.22, .8, .3, 1);
+}
+.rank .val {
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: .78rem; font-weight: 700; color: #8ff5cf; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.rank .val small { color: rgba(196, 236, 225, .52); font-weight: 500; font-size: .62rem; margin-left: .22rem; }
+
+/* ============================ 履约状态 ============================ */
+.st { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: .28rem; }
+.st-row { display: grid; grid-template-columns: 3.6rem minmax(0, 1fr) 4.2rem; align-items: center; gap: .5rem; font-size: .76rem; }
+.st-row span { color: #d9f7ee; font-weight: 600; white-space: nowrap; }
+.st-row .st-bar { height: .48rem; border-radius: 999px; background: rgba(255, 255, 255, .06); overflow: hidden; }
+.st-row .st-bar i {
+  display: block; height: 100%; width: 0; border-radius: 999px; background: var(--c, #3fe0b0);
+  box-shadow: 0 0 .45rem var(--c, #3fe0b0); transition: width .9s cubic-bezier(.22, .8, .3, 1);
+}
+.st-row b {
+  text-align: right; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: .82rem; color: #f2fffb; font-weight: 700; white-space: nowrap;
+}
+.st-row b small { color: rgba(196, 236, 225, .5); font-weight: 500; font-size: .62rem; margin-left: .24rem; }
+
+/* ============================ 热销商品 ============================ */
+.prods { list-style: none; margin: 0; padding: 0; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: space-around; gap: .2rem; }
+.prods li { display: grid; grid-template-columns: 2.05rem minmax(0, 1fr) auto; gap: .55rem; align-items: center; }
+.prods img {
+  width: 2.05rem; height: 2.05rem; object-fit: cover; border-radius: .34rem;
+  border: 1px solid rgba(63, 224, 176, .28); background: #0c2a25; display: block;
+}
+.prods .pn { min-width: 0; font-size: .75rem; font-weight: 600; color: #e9fff8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prods .pn i { display: block; font-style: normal; font-size: .6rem; font-weight: 400; color: rgba(196, 236, 225, .5); margin-top: .05rem; }
+.prods .pv {
+  text-align: right; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: .8rem; font-weight: 700; color: #ffd479; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.prods .pv small { display: block; font-size: .6rem; font-weight: 500; color: rgba(196, 236, 225, .52); }
+
+/* ============================ 最新订单（循环滚动） ============================ */
+.ord-wrap {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0, #000 7%, #000 93%, transparent 100%);
+}
+.orders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; will-change: transform; }
+.orders li {
+  flex: none; height: 2.72rem;
+  display: grid; grid-template-columns: 2.05rem minmax(0, 1fr) auto; gap: .55rem; align-items: center;
+  border-bottom: 1px dashed rgba(63, 224, 176, .13);
+}
+.orders .cc {
+  width: 2.05rem; height: 1.42rem; border-radius: .3rem; display: inline-flex; align-items: center; justify-content: center;
+  font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif; font-size: .64rem; font-weight: 800; letter-spacing: .05em;
+  color: #051511; background: var(--c, #3fe0b0); box-shadow: 0 0 .5rem color-mix(in srgb, var(--c, #3fe0b0) 45%, transparent);
+}
+.orders .om { min-width: 0; }
+.orders .om b { display: block; font-size: .74rem; font-weight: 600; color: #e9fff8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.orders .om i { display: block; font-style: normal; font-size: .6rem; color: rgba(196, 236, 225, .5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: .03rem; }
+.orders .or { text-align: right; white-space: nowrap; line-height: 1.2; }
+.orders .or em {
+  display: block; font-style: normal; font-family: "Bahnschrift", "DIN Alternate", "Segoe UI", Arial, sans-serif;
+  font-size: .8rem; font-weight: 700; color: #8ff5cf; font-variant-numeric: tabular-nums;
+}
+.orders .or span {
+  display: inline-block; margin-top: .12rem; padding: .02rem .34rem; border-radius: .22rem;
+  font-size: .58rem; font-weight: 600; border: 1px solid var(--c, #3fe0b0); color: var(--c, #3fe0b0); background: color-mix(in srgb, var(--c, #3fe0b0) 12%, transparent);
+}
+
+/* ============================ 未登录 / 非管理员引导层 ============================ */
+.scr-gate {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(3, 14, 12, .82); backdrop-filter: blur(6px);
+}
+.gate-card {
+  width: min(28rem, 90vw); padding: 1.6rem 1.5rem 1.4rem; text-align: center;
+  border-radius: .8rem; border: 1px solid rgba(63, 224, 176, .38);
+  background: linear-gradient(180deg, rgba(14, 58, 49, .95), rgba(6, 28, 24, .96));
+  box-shadow: 0 1.2rem 3rem rgba(0, 0, 0, .55), 0 0 2.4rem rgba(63, 224, 176, .18);
+}
+.gate-card img { width: 3rem; height: 3rem; object-fit: contain; }
+.gate-card b { display: block; margin-top: .5rem; font-size: 1.2rem; letter-spacing: .06em; color: #f2fffb; }
+.gate-card p { margin: .55rem 0 1.05rem; font-size: .8rem; color: rgba(200, 238, 228, .74); line-height: 1.7; }
+.gate-btn {
+  display: inline-flex; align-items: center; justify-content: center; height: 2.3rem; padding: 0 1.4rem;
+  border-radius: .45rem; background: #3fe0b0; color: #052019; font-weight: 700; font-size: .82rem; letter-spacing: .04em;
+}
+.gate-btn:hover { background: #8ff5cf; }
+
+/* ============================ 窄屏 / 非 16:9 兜底 ============================ */
+@media (max-width: 1100px) {
+  body.scr { height: auto; min-height: 100vh; overflow: auto; }
+  .scr-head { grid-template-columns: 1fr; height: auto; padding: .6rem 0; row-gap: .3rem; }
+  .scr-brand, .scr-head-r { justify-content: center; }
+  .scr-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .scr-grid { grid-template-columns: 1fr; }
+  .scr-col > .panel { min-height: 16rem; }
+  .scr-clock { align-items: center; }
+}

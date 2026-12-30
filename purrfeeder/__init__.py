@@ -80,10 +80,16 @@ def create_app(test_config: dict | None = None) -> Flask:
         from .db import get_db
 
         uid = session.get("user_id")
+        row = None
         if uid:
-            g.user_row = get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
-        else:
-            g.user_row = None
+            row = get_db().execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+            # 账号被删除/禁用后，旧会话必须立即整体失效：
+            # 在这里统一清理，保证购物车、支付、SSR 页面等所有读取 session.user_id 的地方口径一致
+            if row is None or (row.get("status") or "active") != "active":
+                session.pop("user_id", None)
+                session.pop("admin_role", None)
+                row = None
+        g.user_row = row
         prefs = None
         if g.user_row:
             from .services import get_prefs
@@ -123,18 +129,23 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(pay_bp)
     app.register_blueprint(admin_api_bp)
 
+    @app.route("/favicon.ico")
+    def favicon():
+        # 浏览器默认会探测 /favicon.ico，直接返回站点图标，避免控制台出现 404 报错
+        return app.send_static_file("images/logo.png")
+
     @app.errorhandler(404)
     def not_found(error):
         en = getattr(g, "lang", "zh") == "en"
         if request.path.startswith("/api/"):
             return jsonify({"ok": False, "error": "Not found" if en else "接口不存在"}), 404
-        return render_template("error.html", code=404, message="Page not found" if en else "页面不存在"), 404
+        return render_template("error.html", code=404, message="Page not found" if en else "页面不存在", active_page="error", page_css="error"), 404
 
     @app.errorhandler(500)
     def server_error(error):
         en = getattr(g, "lang", "zh") == "en"
         if request.path.startswith("/api/"):
             return jsonify({"ok": False, "error": "Internal server error" if en else "服务器内部错误"}), 500
-        return render_template("error.html", code=500, message="Something went wrong, please try again later" if en else "服务器开小差了，请稍后再试"), 500
+        return render_template("error.html", code=500, message="Something went wrong, please try again later" if en else "服务器开小差了，请稍后再试", active_page="error", page_css="error"), 500
 
     return app

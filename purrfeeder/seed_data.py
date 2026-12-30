@@ -15,23 +15,31 @@ CATEGORIES = [
     ("consumables", "耗材", "Food & Consumables", 3),
 ]
 
+# 主机 15 款统一命名：PurrFeeder 智能喂食器 + 款式；价格按档位 59~199 每档 $10 递进
+# 库存与上下架：6/10/5 为低库存（<30），7 已售罄，12/13/15 为已下架（旧款），其余正常在售
+_PRODUCT_STOCK = {
+    1: 120, 2: 64, 3: 38, 4: 52, 5: 17, 6: 9, 7: 0, 8: 41,
+    9: 73, 10: 12, 11: 88, 12: 60, 13: 46, 14: 35, 15: 95,
+}
+_PRODUCT_OFF_SHELF = {12, 13, 15}
+
 # (id, cat, name, name_en, price, origin_price, img, sales, newest, pet, multi, cap, tag, description)
 _RAW_PRODUCTS = [
-    (1, "main", "PurrFeeder 智能宠物喂食器", "PurrFeeder Smart Pet Feeder", 89, 109, "images/product_1.png", 3200, 3, "通用", "多宠", "5L 以上", "热销 No.1 · 早鸟价", "AI 识别每只宠物，远程记录进食量；5L 双重密封粮仓、静音电机与防卡粮结构。"),
-    (2, "main", "PurrFeeder 智能喂食器 静音款", "PurrFeeder Silent Smart Feeder", 109, None, "images/product_1_silent.jpg", 2800, 5, "通用", "多宠", "3-5L", "", "低噪电机与吸音结构，运行声音低于 35 分贝，适合放在卧室。"),
-    (3, "main", "PurrFeeder 智能喂食器 猫用款", "PurrFeeder Cat Smart Feeder", 99, None, "images/product_1_cat.jpg", 2500, 2, "猫", "单宠", "3L 以下", "", "小份量定时出粮，猫耳造型与防抢食单碗设计，适合单猫家庭。"),
-    (4, "main", "PurrFeeder 智能喂食器 犬用款", "PurrFeeder Dog Smart Feeder", 119, None, "images/product_1_dog.jpg", 2100, 4, "狗", "单宠", "3-5L", "", "加大出粮口与宽体双碗，适合中型犬和进食速度快的狗狗。"),
-    (5, "main", "PurrFeeder 智能喂食器 大容量款", "PurrFeeder Large Capacity Feeder", 129, None, "images/product_1_large.jpg", 1800, 1, "通用", "多宠", "5L 以上", "", "加高粮仓与更大储量，多宠家庭或长时间外出更省心。"),
-    (6, "main", "智能自动猫狗喂食器 迷你版", "Mini Automatic Pet Feeder", 79, None, "images/product_1_cat.jpg", 1700, 6, "猫", "单宠", "3L 以下", "", "紧凑机身，小户型友好，适合单只猫或小型犬。"),
-    (7, "main", "智能自动猫狗喂食器 Pro", "Automatic Pet Feeder Pro", 149, None, "images/product_1_large.jpg", 1600, 7, "通用", "多宠", "5L 以上", "", "大容量与双碗配置，支持多只宠物分餐。"),
-    (8, "main", "智能自动猫狗喂食器 双碗版", "Automatic Pet Feeder Twin Bowl", 139, None, "images/product_1_dog.jpg", 1500, 8, "狗", "多宠", "5L 以上", "", "不锈钢双碗设计，减少抢食，适合两只宠物同时进食。"),
-    (9, "main", "智能自动猫狗喂食器 轻量版", "Lightweight Automatic Pet Feeder", 89, None, "images/product_1_silent.jpg", 1400, 9, "猫", "单宠", "3-5L", "", "轻巧机身与静音出粮，搬家或旅行携带更方便。"),
-    (10, "main", "智能自动猫狗喂食器 尊享版", "Automatic Pet Feeder Premium", 169, None, "images/product_1_large.jpg", 1300, 10, "通用", "多宠", "5L 以上", "", "旗舰配置，带称重记录、远程补喂与多重密封。"),
-    (11, "main", "智能自动猫狗喂食器 基础版", "Automatic Pet Feeder Basic", 69, None, "images/product_1_dog.jpg", 1200, 11, "狗", "单宠", "3L 以下", "", "基础定时定量，操作简单，首次使用智能喂食器的入门选择。"),
-    (12, "main", "智能自动猫狗喂食器 升级版", "Automatic Pet Feeder Plus", 109, None, "images/product_1_silent.jpg", 1100, 12, "通用", "多宠", "3-5L", "", "升级防潮粮仓与静音电机，兼顾单宠和多宠家庭。"),
-    (13, "main", "智能自动猫狗喂食器 小型犬款", "Small Dog Automatic Feeder", 89, None, "images/product_1_dog.jpg", 1000, 13, "狗", "单宠", "3-5L", "", "小颗粒出粮口，适合小型犬和幼犬。"),
-    (14, "main", "智能自动猫狗喂食器 双猫款", "Twin Cat Automatic Feeder", 149, None, "images/product_1_cat.jpg", 900, 14, "猫", "多宠", "5L 以上", "", "双猫分碗与独立定量，解决抢食和偷吃问题。"),
-    (15, "main", "智能自动猫狗喂食器 入门款", "Entry-level Automatic Pet Feeder", 59, None, "images/product_1_cat.jpg", 800, 15, "通用", "单宠", "3L 以下", "", "入门价位，支持定时定量出粮，适合预算有限的新手。"),
+    (1, "main", "PurrFeeder 智能喂食器 标准款", "PurrFeeder Smart Feeder Standard", 89, 109, "images/product_1.png", 3200, 3, "通用", "多宠", "5L 以上", "热销 No.1 · 早鸟价", "AI 识别每只宠物，远程记录进食量；5L 双重密封粮仓、静音电机与防卡粮结构。"),
+    (2, "main", "PurrFeeder 智能喂食器 静音款", "PurrFeeder Smart Feeder Silent", 119, 139, "images/product_1_silent.jpg", 2800, 5, "通用", "多宠", "3-5L", "", "低噪电机与吸音结构，运行声音低于 35 分贝，适合放在卧室。"),
+    (3, "main", "PurrFeeder 智能喂食器 猫用款", "PurrFeeder Smart Feeder Cat", 109, 129, "images/product_1_cat.jpg", 2500, 2, "猫", "单宠", "3L 以下", "", "小份量定时出粮，猫耳造型与防抢食单碗设计，适合单猫家庭。"),
+    (4, "main", "PurrFeeder 智能喂食器 犬用款", "PurrFeeder Smart Feeder Dog", 139, None, "images/product_1_dog.jpg", 2100, 4, "狗", "单宠", "3-5L", "", "加大出粮口与宽体双碗，适合中型犬和进食速度快的狗狗。"),
+    (5, "main", "PurrFeeder 智能喂食器 大容量款", "PurrFeeder Smart Feeder Large", 169, 189, "images/product_1_large.jpg", 1800, 1, "通用", "多宠", "5L 以上", "", "加高粮仓与更大储量，多宠家庭或长时间外出更省心。"),
+    (6, "main", "PurrFeeder 智能喂食器 迷你款", "PurrFeeder Smart Feeder Mini", 79, 99, "images/product_1_cat.jpg", 1700, 6, "猫", "单宠", "3L 以下", "", "紧凑机身，小户型友好，适合单只猫或小型犬。"),
+    (7, "main", "PurrFeeder 智能喂食器 Pro 款", "PurrFeeder Smart Feeder Pro", 189, None, "images/product_1_large.jpg", 1600, 7, "通用", "多宠", "5L 以上", "", "大容量与双碗配置，支持多只宠物分餐。"),
+    (8, "main", "PurrFeeder 智能喂食器 双碗款", "PurrFeeder Smart Feeder Twin Bowl", 149, 169, "images/product_1_dog.jpg", 1500, 8, "狗", "多宠", "5L 以上", "", "不锈钢双碗设计，减少抢食，适合两只宠物同时进食。"),
+    (9, "main", "PurrFeeder 智能喂食器 轻量款", "PurrFeeder Smart Feeder Light", 99, None, "images/product_1_silent.jpg", 1400, 9, "猫", "单宠", "3-5L", "", "轻巧机身与静音出粮，搬家或旅行携带更方便。"),
+    (10, "main", "PurrFeeder 智能喂食器 尊享款", "PurrFeeder Smart Feeder Premium", 199, 229, "images/product_1_large.jpg", 1300, 10, "通用", "多宠", "5L 以上", "", "旗舰配置，带称重记录、远程补喂与多重密封。"),
+    (11, "main", "PurrFeeder 智能喂食器 基础款", "PurrFeeder Smart Feeder Basic", 69, None, "images/product_1_dog.jpg", 1200, 11, "狗", "单宠", "3L 以下", "", "基础定时定量，操作简单，首次使用智能喂食器的入门选择。"),
+    (12, "main", "PurrFeeder 智能喂食器 升级款", "PurrFeeder Smart Feeder Plus", 179, None, "images/product_1_silent.jpg", 1100, 12, "通用", "多宠", "3-5L", "已停产", "升级防潮粮仓与静音电机，兼顾单宠和多宠家庭。"),
+    (13, "main", "PurrFeeder 智能喂食器 小型犬款", "PurrFeeder Smart Feeder Small Dog", 129, None, "images/product_1_dog.jpg", 1000, 13, "狗", "单宠", "3-5L", "仅限存量", "小颗粒出粮口，适合小型犬和幼犬。"),
+    (14, "main", "PurrFeeder 智能喂食器 双猫款", "PurrFeeder Smart Feeder Twin Cat", 159, None, "images/product_1_cat.jpg", 900, 14, "猫", "多宠", "5L 以上", "", "双猫分碗与独立定量，解决抢食和偷吃问题。"),
+    (15, "main", "PurrFeeder 智能喂食器 入门款", "PurrFeeder Smart Feeder Entry", 59, None, "images/product_1_cat.jpg", 800, 15, "通用", "单宠", "3L 以下", "", "入门价位，支持定时定量出粮，适合预算有限的新手。"),
     (16, "parts", "不锈钢双碗配件", "Stainless Steel Twin Bowl", 29, None, "images/product_2.png", 2600, 4, "通用", "多宠", "3L 以下", "多宠必备", "304 不锈钢双碗，可替换原装食盆，多宠分碗不抢食。"),
     (17, "parts", "陶瓷慢食碗", "Ceramic Slow Feeder Bowl", 19, None, "images/product_3.png", 2300, 8, "狗", "单宠", "3L 以下", "慢食护胃", "陶瓷慢食凸点设计，延长进食时间，减少狼吞虎咽。"),
     (18, "parts", "喂食器量杯勺", "Measuring Scoop", 9, None, "images/acc-scoop.png", 2100, 2, "通用", "单宠", "3L 以下", "", "精准取粮量勺，转换粮仓或日常补粮都不脏手。"),
@@ -338,14 +346,15 @@ def build_products():
             "sales": sales, "newest": newest, "pet": pet, "multi": multi, "cap": cap,
             "rating": rating, "badge": badge, "tag": tag, "description": desc,
             "description_en": desc_en, "badge_en": badge_en, "tag_en": tag_en,
-            "stock": 120 if pid == 1 else 100, "is_featured": featured, "is_addon": addon,
+            "stock": int(_PRODUCT_STOCK.get(pid, 100)), "is_featured": featured, "is_addon": addon,
+            "on_shelf": 0 if pid in _PRODUCT_OFF_SHELF else 1,
         })
     return products
 
 
 PRODUCT_IMAGES = [
-    (1, "images/detail-hero.png", "PurrFeeder 智能宠物喂食器场景图", 1),
-    (1, "images/image@1x (9).png", "PurrFeeder 智能宠物喂食器近景图", 2),
+    (1, "images/detail-hero.png", "PurrFeeder 智能喂食器 标准款场景图", 1),
+    (1, "images/image@1x (9).png", "PurrFeeder 智能喂食器 标准款近景图", 2),
     (1, "images/detail-demo.png", "防卡粮慢动作演示", 3),
 ]
 
@@ -417,6 +426,59 @@ def backfill_i18n_columns(conn) -> None:
         )
 
 
+def ensure_site_content(db) -> None:
+    """幂等写入站点内容表（faqs、shipping_methods）：只在表为空时插入，不改动管理员已维护的数据。
+
+    - faqs：9 条常见问题，中英文案取自 i18n 词典的 support_faq1..9 键，分类与 support 页筛选栏一致。
+    - shipping_methods：5 条配送方式（北美直邮/海外仓 × 美国/加拿大 + 其他地区到货通知），
+      与政策页、FAQ 中已有的时效/运费/关税口径保持一致。
+    """
+    from .i18n import get_text
+
+    if db.execute("SELECT COUNT(*) AS n FROM faqs").fetchone()["n"] == 0:
+        zh, en = get_text("zh"), get_text("en")
+        rows = []
+        for i, cat in enumerate(FAQ_CATEGORIES, start=1):
+            rows.append((
+                cat,
+                zh[f"support_faq{i}_q"], en.get(f"support_faq{i}_q") or zh[f"support_faq{i}_q"],
+                zh[f"support_faq{i}_a"], en.get(f"support_faq{i}_a") or zh[f"support_faq{i}_a"],
+                i,
+            ))
+        db.executemany(
+            """INSERT INTO faqs(category, question, question_en, answer, answer_en, sort_order)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            rows,
+        )
+    if db.execute("SELECT COUNT(*) AS n FROM shipping_methods").fetchone()["n"] == 0:
+        db.executemany(
+            """INSERT INTO shipping_methods
+               (code, method, method_en, eta, eta_en, fee, fee_en, duty, duty_en, sort_order)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            SHIPPING_METHODS,
+        )
+
+
+# 与 support 页筛选栏 data-filter 一一对应：orders×2、shipping×2、returns×2、product×3
+FAQ_CATEGORIES = [
+    "orders", "orders", "shipping", "shipping", "returns", "returns", "product", "product", "product",
+]
+
+# 配送方式（政策页「配送与物流」表格的数据源）
+SHIPPING_METHODS = [
+    ("direct_us", "北美直邮 · 美国", "Direct from North America · US", "5–7 个工作日", "5–7 business days",
+     "$0.00（包邮）", "$0.00 (free)", "关税以目的地政策为准", "Duties follow destination rules", 1),
+    ("direct_ca", "北美直邮 · 加拿大", "Direct from North America · Canada", "5–7 个工作日", "5–7 business days",
+     "$0.00（包邮）", "$0.00 (free)", "关税以目的地政策为准", "Duties follow destination rules", 2),
+    ("warehouse_us", "海外仓发货 · 美国", "Overseas warehouse · US", "2–3 个工作日", "2–3 business days",
+     "免费", "Free", "无关税", "No duties", 3),
+    ("warehouse_ca", "海外仓发货 · 加拿大", "Overseas warehouse · Canada", "2–3 个工作日", "2–3 business days",
+     "免费", "Free", "无关税", "No duties", 4),
+    ("other", "其他国家或地区", "Other countries & regions", "暂不支持直邮", "Direct shipping not available yet",
+     "—", "—", "可联系客服登记到货通知", "Contact support to join the restock list", 5),
+]
+
+
 def seed_database(db) -> None:
     """Insert seed data into an empty database connection."""
     if db.execute("SELECT COUNT(*) AS n FROM products").fetchone()["n"]:
@@ -432,7 +494,7 @@ def seed_database(db) -> None:
             p["id"], p["category"], p["name"], p["name_en"], p["price"], p["origin_price"],
             p["img"], p["sales"], p["newest"], p["pet"], p["multi"], p["cap"], p["rating"],
             p["badge"], p["tag"], p["description"], p["description_en"], p["badge_en"], p["tag_en"],
-            p["stock"], p["is_featured"], p["is_addon"],
+            p["stock"], p["is_featured"], p["is_addon"], p.get("on_shelf", 1),
         )
         for p in products
     ]
@@ -440,8 +502,8 @@ def seed_database(db) -> None:
         """INSERT INTO products
            (id, category, name, name_en, price, origin_price, img, sales, newest,
             pet, multi, cap, rating, badge, tag, description,
-            description_en, badge_en, tag_en, stock, is_featured, is_addon)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            description_en, badge_en, tag_en, stock, is_featured, is_addon, on_shelf)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         product_rows,
     )
 

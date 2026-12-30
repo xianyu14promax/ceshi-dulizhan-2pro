@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 from urllib.parse import urlencode
 
 from flask import Blueprint, abort, g, redirect, render_template, request, session, url_for
@@ -16,9 +17,11 @@ from .services import (
     get_product,
     get_subscription,
     hot_reviews,
+    list_faqs,
     list_orders,
     list_products,
     list_returns,
+    list_shipping_methods,
     order_public,
     serialize_product,
     sync_color_map,
@@ -31,7 +34,13 @@ def _user(conn):
     uid = session.get("user_id")
     if not uid:
         return None
-    return conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    user = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+    if not user or (user.get("status") or "active") != "active":
+        # 账号已被删除/禁用：立即作废当前会话，前台回到未登录状态
+        session.pop("user_id", None)
+        session.pop("admin_role", None)
+        return None
+    return user
 
 
 def _public_user(user):
@@ -95,6 +104,15 @@ def home():
     ctx = _common(conn, user)
     hot = featured_products(conn, _lang())
     banners = active_banners(conn, _lang())
+    # 首页的场景卡「同款方案」、底部「立即购买」和首屏按钮文案都是围绕旗舰款（商品 #1）写死的。
+    # 旗舰款下架/删除后必须同步降级为通用入口，否则会出现“已下架商品仍在首页展示可点”的不一致。
+    flagship = conn.execute("SELECT on_shelf FROM products WHERE id = 1").fetchone()
+    flagship_on_shelf = bool(flagship and int(flagship["on_shelf"] or 0) == 1)
+    if not flagship_on_shelf:
+        for b in banners:
+            link = str(b.get("link_url") or "")
+            if link == "/products/1" or link.startswith(("/products/1?", "/products/1#", "/products/1/")):
+                b["link_url"] = url_for("views.products")
     reviews = hot_reviews(conn, 6, _lang())
     sub = get_subscription(conn, user["email"] if user else None)
     return render_template(
@@ -105,6 +123,7 @@ def home():
         banners=banners,
         reviews=reviews,
         subscription=sub,
+        flagship_on_shelf=flagship_on_shelf,
         **ctx,
     )
 
@@ -116,7 +135,9 @@ def about():
     ctx = _common(conn, user)
     reviews = hot_reviews(conn, 3, _lang())
     stats = conn.execute(
-        "SELECT COUNT(*) AS n, AVG(rating) AS avg_rating FROM reviews WHERE status = 'visible'"
+        """SELECT COUNT(*) AS n, AVG(r.rating) AS avg_rating
+           FROM reviews r JOIN products p ON p.id = r.product_id
+           WHERE r.status = 'visible' AND p.on_shelf = 1"""
     ).fetchone()
     return render_template(
         "about.html",
@@ -237,6 +258,11 @@ def product_detail(product_id: int):
         abort(404)
     user = _user(conn)
     ctx = _common(conn, user)
+    lang = _lang()
+    # 详情长图区文案（29 个商品专属，中英双语；未收录的新商品自动降级为通用内容）
+    from .product_story import STORY_ICONS, get_product_story, story_alt_for
+
+    story = get_product_story(product_id, lang, product)
     addons = []
     if product_id == 1:
         rows = conn.execute(
@@ -254,10 +280,12 @@ def product_detail(product_id: int):
     for im in product["images"]:
         if im["url"] == product["img"]:
             continue
+        # story 图的 alt 按当前语言取（英文页不得出现汉字），其余图沿用管理员填写的 alt / 商品名
         gallery.append({
             "url": im["url"],
             "img_url": im["img_url"],
-            "alt": im.get("alt") or product["display_name"],
+            "alt": (None if story.get("is_fallback") else story_alt_for(product_id, im["url"], lang))
+                   or im.get("alt") or product["display_name"],
         })
     cat = conn.execute("SELECT name, name_en FROM categories WHERE slug = ?", (product["category"],)).fetchone()
     if cat:
@@ -303,6 +331,14 @@ def product_detail(product_id: int):
                 ("包装尺寸", "28×30×29cm"), ("材质", "食品级塑料、不锈钢碗"), ("净重", "1.6kg"),
             ]
 
+    # 有专属详情文案的商品：规格卡用 story.specs（6–8 条更具体），并在末尾追加动态库存
+    if story and not story.get("is_fallback"):
+        spec_items = [tuple(pair) for pair in story["specs"]]
+        spec_items.append((
+            ctx["t"]["story_spec_stock"],
+            f"{product['stock']}{ctx['t']['story_stock_unit']}",
+        ))
+
     colors = []
     sizes = []
     for v in product["variants"]:
@@ -324,6 +360,8 @@ def product_detail(product_id: int):
         gallery=gallery,
         addons=addons,
         spec_items=spec_items,
+        story=story,
+        story_icons=STORY_ICONS,
         colors=colors,
         color_display=color_display,
         sizes=sizes,
@@ -348,6 +386,17 @@ def cart():
         "SELECT * FROM products WHERE id IN (16, 18, 19) AND on_shelf = 1 ORDER BY id"
     ).fetchall()
     upsell_products = [serialize_product(r, _lang()) for r in upsell_rows]
+    # 购物车“可用优惠码”提示跟随后台启用的优惠码：停用/删除/过期/次数用完都不再宣传
+    today_iso = date.today().isoformat()
+    promo_codes = []
+    for r in conn.execute("SELECT code, expires_at, max_uses, used_count FROM coupons WHERE active = 1 ORDER BY code").fetchall():
+        expires = (r.get("expires_at") or "").strip()
+        if expires and expires < today_iso:
+            continue
+        if r.get("max_uses") and int(r.get("used_count") or 0) >= int(r["max_uses"]):
+            continue
+        promo_codes.append(r["code"])
+    ctx["bootstrap"]["promo_codes"] = promo_codes
     return render_template(
         "cart.html",
         active_page="cart",
@@ -355,6 +404,7 @@ def cart():
         address=address,
         pay_pref=prefs["pay_pref"],
         upsell_products=upsell_products,
+        promo_codes=promo_codes,
         **ctx,
     )
 
@@ -427,15 +477,11 @@ def login():
 def account():
     conn = get_db()
     user = _user(conn)
-    ctx = _common(conn, user)
     if not user:
-        return render_template(
-            "account.html",
-            active_page="account",
-            page_title=ctx["t"]["account_title"] + " · PurrFeeder",
-            orders=[], returns=[], address={}, prefs=get_prefs(conn, None),
-            **ctx,
-        )
+        # 未登录访问账户页直接去登录页（不再先展示一张“立即登录”引导卡），
+        # 登录成功后由 next 参数回到这里。
+        return redirect(url_for("views.login", next="/account"))
+    ctx = _common(conn, user)
     address = get_address(conn, user["id"])
     prefs = get_prefs(conn, user["id"])
     orders = list_orders(conn, user["id"])
@@ -460,14 +506,40 @@ def admin_page():
     return render_template("admin.html")
 
 
+@bp.get("/admin/screen")
+def admin_screen_page():
+    """全球数据大屏（独立全屏页；数据来自 /api/admin/screen，未登录时接口返回 401，页面显示登录引导）。"""
+    return render_template("admin_screen.html")
+
+
+@bp.get("/support")
+def support():
+    conn = get_db()
+    user = _user(conn)
+    ctx = _common(conn, user)
+    # 常见问题改由数据库 faqs 表提供：首屏仍由后端渲染（无 JS 时可看），
+    # 前端 page-support.js 再按分类通过 /api/faqs?cat= 异步刷新。
+    faqs = list_faqs(conn, "all", _lang())
+    return render_template(
+        "support.html",
+        active_page="support",
+        page_title=ctx["t"]["support_title"] + " · PurrFeeder",
+        faqs=faqs,
+        **ctx,
+    )
+
+
 @bp.get("/policy")
 def policy():
     conn = get_db()
     user = _user(conn)
     ctx = _common(conn, user)
+    # 物流表格数据来自 shipping_methods 表，前端 page-policy.js 再通过 /api/shipping-methods 异步刷新
+    shipping_methods = list_shipping_methods(conn, _lang())
     return render_template(
         "policy.html",
         active_page="policy",
         page_title=ctx["t"]["policy_title"] + " · PurrFeeder",
+        shipping_methods=shipping_methods,
         **ctx,
     )

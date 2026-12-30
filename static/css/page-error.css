@@ -1,0 +1,2 @@
+/* Error page keeps its inline layout; this file exists so base.html can load a dedicated stylesheet. */
+.error-page main { padding-top: 40px; padding-bottom: 40px; }

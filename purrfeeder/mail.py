@@ -26,7 +26,10 @@ def get_smtp_config() -> dict | None:
 
     优先级：环境变量 SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_FROM
     → data/smtp_config.json（已加入 .gitignore，不放真实授权码进仓库）。
+    设置 PF_MAIL_FORCE_DEMO=1 时强制走演示模式（自动化测试用，避免真实发信）。
     """
+    if (os.environ.get("PF_MAIL_FORCE_DEMO") or "").strip() == "1":
+        return None
     env = {
         "host": (os.environ.get("SMTP_HOST") or "").strip(),
         "port": (os.environ.get("SMTP_PORT") or "").strip(),

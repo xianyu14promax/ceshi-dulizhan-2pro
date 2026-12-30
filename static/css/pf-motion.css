@@ -1,0 +1,143 @@
+/* PurrFeeder shared entrance / scroll motion for inner pages.
+   Same timing language as the home page: 44px rise + slight scale + soft blur,
+   1.05s ease-out, 100ms sibling stagger, with reduced-motion fallbacks. */
+
+@keyframes pfRiseIn {
+  from { opacity: 0; transform: translateY(44px) scale(.975); filter: blur(7px); }
+  to   { opacity: 1; transform: none; filter: blur(0); }
+}
+@keyframes pfRiseSoft {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pfZoomIn {
+  from { opacity: 0; transform: scale(1.06); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pfSlideLeft {
+  from { opacity: 0; transform: translateX(-42px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pfSlideRight {
+  from { opacity: 0; transform: translateX(42px); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes pfPopIn {
+  from { opacity: 0; transform: scale(.9) translateY(16px); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* Prevent transient horizontal scrollbars while columns slide in */
+html.pf-motion-ready { overflow-x: clip; }
+
+/* Page-load entrances (pure CSS, play from first paint) */
+.pf-load-up {
+  animation: pfRiseIn 1.05s cubic-bezier(.22,.61,.36,1) var(--d, 0ms) backwards;
+}
+.pf-load-soft {
+  animation: pfRiseSoft .95s cubic-bezier(.22,.61,.36,1) var(--d, 0ms) backwards;
+}
+.pf-load-zoom {
+  animation: pfZoomIn 1.25s cubic-bezier(.22,.61,.36,1) var(--d, 0ms) backwards;
+}
+.pf-load-left {
+  animation: pfSlideLeft 1s cubic-bezier(.22,.61,.36,1) var(--d, 0ms) backwards;
+}
+.pf-load-right {
+  animation: pfSlideRight 1s cubic-bezier(.22,.61,.36,1) var(--d, 0ms) backwards;
+}
+.pf-load-pop {
+  animation: pfPopIn .9s cubic-bezier(.22,.61,.36,1) var(--d, 0ms) backwards;
+}
+
+/* Staggered page-load children: <div class="pf-stagger"> <a class="pf-load-up"> ... */
+.pf-stagger > .pf-load-up:nth-child(1) { animation-delay: var(--pf-base, 0ms); }
+.pf-stagger > .pf-load-up:nth-child(2) { animation-delay: calc(var(--pf-base, 0ms) + 90ms); }
+.pf-stagger > .pf-load-up:nth-child(3) { animation-delay: calc(var(--pf-base, 0ms) + 180ms); }
+.pf-stagger > .pf-load-up:nth-child(4) { animation-delay: calc(var(--pf-base, 0ms) + 270ms); }
+.pf-stagger > .pf-load-up:nth-child(5) { animation-delay: calc(var(--pf-base, 0ms) + 360ms); }
+.pf-stagger > .pf-load-up:nth-child(6) { animation-delay: calc(var(--pf-base, 0ms) + 450ms); }
+.pf-stagger > .pf-load-up:nth-child(7) { animation-delay: calc(var(--pf-base, 0ms) + 540ms); }
+.pf-stagger > .pf-load-up:nth-child(8) { animation-delay: calc(var(--pf-base, 0ms) + 630ms); }
+
+/* Scroll-triggered reveals. Hidden only when JS + motion are ready. */
+html.pf-motion-ready .pf-reveal { opacity: 0; }
+html.pf-motion-ready .pf-reveal.is-in {
+  opacity: 1;
+  animation: pfRiseIn 1.05s cubic-bezier(.22,.61,.36,1) calc(var(--pf-i, 0) * 100ms) backwards;
+}
+html.pf-motion-ready .pf-reveal.pf-soft.is-in {
+  animation-name: pfRiseSoft;
+  animation-duration: .95s;
+}
+
+/* ---------- Policy page ---------- */
+.policy-hero .eyebrow { animation: pfRiseSoft .8s cubic-bezier(.22,.61,.36,1) 40ms backwards; }
+.policy-hero h1      { animation: pfRiseIn 1s cubic-bezier(.22,.61,.36,1) 120ms backwards; }
+.policy-hero p       { animation: pfRiseSoft .9s cubic-bezier(.22,.61,.36,1) 240ms backwards; }
+.policy-nav          { animation: pfSlideLeft .95s cubic-bezier(.22,.61,.36,1) 300ms backwards; }
+
+/* ---------- Login / register ---------- */
+.login-page .login-card {
+  animation: pfPopIn 1s cubic-bezier(.22,.61,.36,1) 50ms backwards;
+}
+.login-page .login-card > .card-top {
+  animation: pfRiseSoft .8s cubic-bezier(.22,.61,.36,1) 140ms backwards;
+}
+.login-page .login-card > h1 {
+  animation: pfRiseIn .95s cubic-bezier(.22,.61,.36,1) 210ms backwards;
+}
+.login-page .login-card > .auth-tabs {
+  animation: pfRiseSoft .85s cubic-bezier(.22,.61,.36,1) 280ms backwards;
+}
+.login-page .auth-panel:not([hidden]) form > * {
+  animation: pfRiseSoft .8s cubic-bezier(.22,.61,.36,1) 320ms backwards;
+}
+.login-page .auth-panel:not([hidden]) form > *:nth-child(2) { animation-delay: 380ms; }
+.login-page .auth-panel:not([hidden]) form > *:nth-child(3) { animation-delay: 440ms; }
+.login-page .auth-panel:not([hidden]) form > *:nth-child(4) { animation-delay: 500ms; }
+.login-page .auth-panel:not([hidden]) form > *:nth-child(5) { animation-delay: 560ms; }
+.login-page .auth-panel:not([hidden]) form > *:nth-child(6) { animation-delay: 620ms; }
+.login-page .auth-panel:not([hidden]) form > *:nth-child(7) { animation-delay: 680ms; }
+.login-page .auth-panel:not([hidden]) .divider {
+  animation: pfRiseSoft .8s cubic-bezier(.22,.61,.36,1) 560ms backwards;
+}
+.login-page .auth-panel:not([hidden]) .socials {
+  animation: pfRiseSoft .8s cubic-bezier(.22,.61,.36,1) 620ms backwards;
+}
+.login-page .auth-panel:not([hidden]) .card-footer {
+  animation: pfRiseSoft .8s cubic-bezier(.22,.61,.36,1) 680ms backwards;
+}
+
+/* ---------- Account panels (hash / tab switch) ---------- */
+.acct-panel:target {
+  animation: pfRiseSoft .75s cubic-bezier(.22,.61,.36,1) both;
+}
+
+/* ---------- Cashier state swap ---------- */
+.cashier-result:not([hidden]) {
+  animation: pfPopIn .8s cubic-bezier(.22,.61,.36,1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-load-up, .pf-load-soft, .pf-load-zoom, .pf-load-left, .pf-load-right, .pf-load-pop,
+  .policy-hero .eyebrow, .policy-hero h1, .policy-hero p, .policy-nav,
+  .login-page .login-card, .login-page .login-card > .card-top,
+  .login-page .login-card > h1, .login-page .login-card > .auth-tabs,
+  .login-page .auth-panel:not([hidden]) form > *,
+  .login-page .auth-panel:not([hidden]) .divider,
+  .login-page .auth-panel:not([hidden]) .socials,
+  .login-page .auth-panel:not([hidden]) .card-footer,
+  .acct-panel:target, .cashier-result:not([hidden]) {
+    animation: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
+  }
+  html.pf-motion-ready .pf-reveal {
+    opacity: 1 !important;
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+  }
+}

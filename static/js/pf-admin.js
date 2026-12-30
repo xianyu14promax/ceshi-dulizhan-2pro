@@ -36,13 +36,13 @@
   };
 
   const ORDER_TABS = [
-    { key: 'all', label: '全部' },
-    { key: 'unpaid', label: '未付款' },
-    { key: '0', label: '待发货（已下单）' },
-    { key: '1', label: '已发货' },
-    { key: '2', label: '运输中' },
-    { key: '3', label: '已签收' },
-    { key: 'aftersale', label: '售后中/已退款' }
+    { key: 'all', label: '全部', title: '全部订单' },
+    { key: 'unpaid', label: '待付款', title: '买家已下单、尚未完成支付' },
+    { key: '0', label: '待发货', title: '已付款、等待填写物流单号发货（订单状态显示为「已下单」）' },
+    { key: '1', label: '已发货', title: '已填写物流单号，等待承运商揽收，可「转为运输中」' },
+    { key: '2', label: '运输中', title: '承运商运输途中，可「确认签收」' },
+    { key: '3', label: '已签收', title: '买家已签收，履约完成' },
+    { key: 'aftersale', label: '售后 / 已退款', title: '售后是独立标记：可与履约状态重叠，不计入左侧各状态数量', aftersale: true }
   ];
   const RETURN_TABS = [
     { key: 'all', label: '全部' },
@@ -53,13 +53,58 @@
   ];
   const CAT_NAMES = { main: '主机', parts: '配件', consumables: '耗材' };
   const CARRIERS = ['顺丰国际', 'DHL', 'FedEx', 'UPS', '菜鸟直邮'];
+  /* 各物流公司的单号格式：用于发货弹窗自动生成单号、提示格式（后端同规则校验错配） */
+  const CARRIER_FORMATS = {
+    '顺丰国际': { hint: 'SF 开头 + 10~13 位数字，例如 SF7000003151', gen: () => 'SF7' + randDigits(9) },
+    'DHL': { hint: '10 位数字，例如 4800001234', gen: () => '48' + randDigits(8) },
+    'FedEx': { hint: '12~15 位数字，例如 740000123456', gen: () => '74' + randDigits(10) },
+    'UPS': { hint: '1Z 开头 + 16 位字母数字，例如 1Z999AA10000012345', gen: () => '1Z999AA1' + randDigits(10) },
+    '菜鸟直邮': { hint: 'LP 开头 + 10~16 位数字，例如 LP6000001234567', gen: () => 'LP6' + randDigits(12) }
+  };
+  function randDigits(n) {
+    let s = '';
+    for (let i = 0; i < n; i++) s += Math.floor(Math.random() * 10);
+    return s;
+  }
+  function genTrackingNo(carrier) {
+    const fmt = CARRIER_FORMATS[carrier];
+    if (fmt) return fmt.gen();
+    const d = new Date();
+    const ymd = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+    return 'PF' + ymd + String(Math.floor(1000 + Math.random() * 9000));
+  }
+  function fmtClock(d) {
+    return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') + ':' + String(d.getSeconds()).padStart(2, '0');
+  }
+  function copyToClipboard(text, okMsg) {
+    const done = () => showToast(okMsg || '已复制');
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        done();
+      } catch (e) { showToast('复制失败，请手动选择单号复制'); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else {
+      fallback();
+    }
+  }
 
   const state = { isAdmin: false, user: null, gateErr: '' };
   let currentModule = 'dashboard';
   let modalOpen = false;
   let pollTimer = null;
-  const prodState = { cat: 'all', status: 'all', keyword: '', page: 1, pageSize: 10 };
-  const orderState = { status: 'all', keyword: '' };
+  const prodState = { cat: 'all', status: 'all', keyword: '', sort: 'id', page: 1, pageSize: 10, selected: new Set(), totalInCat: 0 };
+  const orderState = { status: 'all', keyword: '', page: 1, pageSize: 10, totalPages: 1, updatedAt: null, selected: new Set() };
   const returnState = { status: 'all' };
   const reviewState = { productId: '', flag: 'all', keyword: '' };
   const store = {
@@ -264,15 +309,21 @@
   /* ================= 通用徽标 ================= */
   function orderStatusBadge(o) {
     const idx = Math.max(0, Math.min(3, Number(o.statusIndex) || 0));
+    if (o.cancelled) {
+      return `<span class="adm-tag gray">${esc(o.status || '已取消')}</span>`;
+    }
     if (o.unpaid) {
       return `<span class="adm-tag amber">${esc(o.status || '待付款')}</span>`;
     }
-    const cls = o.refunded ? 'gray' : (idx === 0 ? 'coral' : (idx === 3 ? 'green' : 'teal'));
+    // 不同履约阶段用不同色相：已下单=珊瑚、已发货=紫、运输中=蓝、已签收=绿、已退款=灰
+    const cls = o.refunded ? 'gray' : ['coral', 'violet', 'blue', 'green'][idx];
     const name = o.status || ['已下单', '已发货', '运输中', '已签收'][idx] || '已下单';
     let html = `<span class="adm-tag ${cls}">${esc(name)}</span>`;
-    if (o.afterSaleStatus) {
-      const scls = o.afterSaleStatus === '已退款' ? 'green' : (o.afterSaleStatus === '售后已驳回' ? 'gray' : 'amber');
-      html += `<span class="adm-tag ${scls}">售后：${esc(o.afterSaleStatus)}</span>`;
+    if (o.afterSaleStatus && !(o.refunded && o.afterSaleStatus === '已退款')) {
+      // 售后是独立维度：用虚线描边的浅色徽标与履约状态区分；待审核=珊瑚（待处理）、已通过=青、已退款=绿、驳回=灰
+      const scls = o.afterSaleStatus === '待审核' ? 'coral'
+        : (o.afterSaleStatus === '已通过' ? 'teal' : (o.afterSaleStatus === '已退款' ? 'green' : 'gray'));
+      html += `<span class="adm-tag adm-tag-as ${scls}" title="售后标记（独立于订单履约状态）">售后：${esc(o.afterSaleStatus)}</span>`;
     }
     return html;
   }
@@ -411,6 +462,8 @@
     if (key === 'ship' || key === 'unpaid') {
       orderState.status = key === 'ship' ? '0' : 'unpaid';
       orderState.keyword = '';
+      orderState.page = 1;
+      orderState.selected.clear();
       if (getHashModule() === 'orders') renderOrdersAdmin(); else location.hash = '#orders';
     } else if (key === 'returns') {
       returnState.status = '待审核';
@@ -430,20 +483,38 @@
     if (viewBtn) {
       orderState.status = 'all';
       orderState.keyword = viewBtn.dataset.dashView;
+      orderState.page = 1;
+      orderState.selected.clear();
       if (getHashModule() === 'orders') renderOrdersAdmin();
       else location.hash = '#orders';
     }
   });
 
   /* ================= 模块 2：商品管理 ================= */
+  const LOW_STOCK_LIMIT = 30;
+  function prodSortList(list) {
+    const s = prodState.sort;
+    if (s === 'id') return list;
+    const arr = list.slice();
+    const byId = (a, b) => a.id - b.id;
+    if (s === 'price-asc') arr.sort((a, b) => (Number(a.price) - Number(b.price)) || byId(a, b));
+    else if (s === 'price-desc') arr.sort((a, b) => (Number(b.price) - Number(a.price)) || byId(a, b));
+    else if (s === 'stock-asc') arr.sort((a, b) => (Number(a.stock) - Number(b.stock)) || byId(a, b));
+    else if (s === 'stock-desc') arr.sort((a, b) => (Number(b.stock) - Number(a.stock)) || byId(a, b));
+    else if (s === 'sales-desc') arr.sort((a, b) => (Number(b.sales || 0) - Number(a.sales || 0)) || byId(a, b));
+    return arr;
+  }
+  function prodHasActiveFilter() {
+    return prodState.cat !== 'all' || prodState.status !== 'all' || prodState.keyword.trim() !== '';
+  }
   function getFilteredProducts() {
     const list = store.products;
     const kw = prodState.keyword.trim().toLowerCase();
-    return list.filter(p => {
+    const filtered = list.filter(p => {
       if (prodState.cat !== 'all' && p.cat !== prodState.cat) return false;
       if (prodState.status === 'on' && p.onShelf === false) return false;
       if (prodState.status === 'off' && p.onShelf !== false) return false;
-      if (prodState.status === 'low' && !(Number(p.stock) > 0 && Number(p.stock) < 30)) return false;
+      if (prodState.status === 'low' && !(Number(p.stock) > 0 && Number(p.stock) < LOW_STOCK_LIMIT)) return false;
       if (prodState.status === 'soldout' && Number(p.stock) !== 0) return false;
       if (kw) {
         const okName = String(p.name).toLowerCase().indexOf(kw) !== -1;
@@ -452,6 +523,7 @@
       }
       return true;
     });
+    return prodSortList(filtered);
   }
   async function fetchProducts() {
     const res = await api('/products');
@@ -482,35 +554,68 @@
   }
   function renderProductsTable() {
     const list = getFilteredProducts();
+    const totalAll = store.products.length;
+    const validIds = {};
+    list.forEach(p => { validIds[p.id] = true; });
+    Array.from(prodState.selected).forEach(id => { if (!validIds[id]) prodState.selected.delete(id); });
+
     const totalPages = Math.max(1, Math.ceil(list.length / prodState.pageSize));
     if (prodState.page > totalPages) prodState.page = totalPages;
     if (prodState.page < 1) prodState.page = 1;
     const start = (prodState.page - 1) * prodState.pageSize;
     const rows = list.slice(start, start + prodState.pageSize);
+    const selOnPage = rows.filter(p => prodState.selected.has(p.id)).length;
+    const allOnPageSelected = rows.length > 0 && selOnPage === rows.length;
 
     $('prodTable').innerHTML = `
-      <thead><tr><th>ID</th><th>商品图</th><th>商品名称</th><th>当前售价</th><th>库存</th><th>上架状态</th><th>操作</th></tr></thead>
+      <thead><tr>
+        <th class="adm-col-check"><input type="checkbox" class="adm-check-box" id="prodCheckAll" ${allOnPageSelected ? 'checked' : ''} aria-label="选择本页全部商品" title="全选本页"></th>
+        <th>商品</th><th>售价</th><th>库存</th><th>销量</th><th>上架状态</th><th>操作</th>
+      </tr></thead>
       <tbody>${rows.length ? rows.map(p => {
         const stock = Number(p.stock) || 0;
-        const low = stock > 0 && stock < 30;
-        const soldOut = stock === 0;
-        const stockHtml = soldOut
-          ? '<span style="color:#B42318;font-weight:700">0（售罄）</span>'
-          : (low ? `<span style="color:#B56B1F;font-weight:700">${stock}</span>` : String(stock));
+        const low = stock > 0 && stock < LOW_STOCK_LIMIT;
+        const stockHtml = stock === 0
+          ? '<span class="adm-stock-zero">0 件</span><span class="adm-stock-hint" style="color:#B42318">已售罄</span>'
+          : (low ? `<span class="adm-stock-low">${stock} 件</span><span class="adm-stock-hint">库存偏低</span>` : `<span class="adm-stock-num">${stock} 件</span>`);
         const on = p.onShelf !== false;
-        return `<tr data-product-id="${p.id}">
-          <td>#${p.id}</td>
-          <td><img class="adm-thumb" src="${esc(imgUrl(p.img))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/static/images/product_1.png'"></td>
-          <td><div class="adm-prod-name" title="${esc(p.name)}">${esc(p.name)}</div><span class="adm-prod-cat">${esc(catLabel(p.cat))}</span>${Number(p.images && p.images.length) > 1 ? `<span class="adm-prod-cat">${p.images.length} 张图</span>` : ''}</td>
-          <td><b>${money(p.price)}</b>${p.originPrice ? `<div class="adm-origin">${money(p.originPrice)}</div>` : ''}</td>
+        const price = Number(p.price) || 0;
+        const origin = Number(p.originPrice) || 0;
+        const offPct = origin > price && price > 0 ? Math.round((origin - price) / origin * 100) : 0;
+        const imgCount = Array.isArray(p.images) ? p.images.length : 0;
+        const checked = prodState.selected.has(p.id);
+        return `<tr data-product-id="${p.id}"${checked ? ' class="is-selected"' : ''}>
+          <td class="adm-col-check"><input type="checkbox" class="adm-check-box" data-prod-check="${p.id}" ${checked ? 'checked' : ''} aria-label="选择 ${esc(p.name)}"></td>
+          <td>
+            <div class="adm-prod-cell">
+              <img class="adm-thumb" src="${esc(imgUrl(p.img))}" alt="${esc(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/static/images/product_1.png'">
+              <div class="adm-prod-main">
+                <div class="adm-prod-name" title="${esc(p.name)}">${esc(p.name)}</div>
+                <div class="adm-prod-meta">
+                  <span class="adm-meta-id">#${p.id}</span><span class="sep">·</span>
+                  <span class="adm-prod-cat">${esc(catLabel(p.cat))}</span>
+                  ${imgCount > 1 ? `<span class="sep">·</span><span>共 ${imgCount} 张图</span>` : ''}
+                </div>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="adm-price-now">${money(p.price)}</div>
+            ${origin > price ? `<div class="adm-price-was"><span class="adm-origin">${money(p.originPrice)}</span>${offPct > 0 ? `<span class="adm-price-off">-${offPct}%</span>` : ''}</div>` : ''}
+          </td>
           <td>${stockHtml}</td>
+          <td><span class="adm-sales-num">${Number(p.sales) || 0}</span></td>
           <td><button class="adm-switch ${on ? 'on' : 'off'}" type="button" data-prod-toggle="${p.id}" aria-pressed="${on}"><span class="adm-dot"></span>${on ? '上架中' : '已下架'}</button></td>
           <td><div class="adm-row-actions">
             <button class="adm-btn sm" type="button" data-prod-edit="${p.id}">编辑</button>
-            <button class="adm-btn sm" type="button" data-prod-restock="${p.id}">快速补货 +50</button>
+            <button class="adm-btn sm ghost" type="button" data-prod-restock="${p.id}" title="一键补货 50 件">补货 +50</button>
+            <button class="adm-btn sm ghost danger" type="button" data-prod-del="${p.id}" title="删除商品">删除</button>
           </div></td>
         </tr>`;
-      }).join('') : '<tr><td colspan="7" class="adm-empty-cell">没有符合条件的商品，换个筛选条件或关键词试试。</td></tr>'}</tbody>`;
+      }).join('') : '<tr><td colspan="7" class="adm-empty-cell">没有符合条件的商品，换个筛选条件或关键词试试。<br><button class="adm-btn sm" type="button" data-prod-reset>清空筛选条件</button></td></tr>'}</tbody>`;
+
+    const chkAll = $('prodCheckAll');
+    if (chkAll) chkAll.indeterminate = selOnPage > 0 && !allOnPageSelected;
 
     let pager = `<button class="adm-btn sm" type="button" data-prod-page="prev" ${prodState.page === 1 ? 'disabled' : ''}>上一页</button>`;
     for (let i = 1; i <= totalPages; i++) {
@@ -519,18 +624,40 @@
     pager += `<button class="adm-btn sm" type="button" data-prod-page="next" ${prodState.page === totalPages ? 'disabled' : ''}>下一页</button>`;
     pager += `<span class="adm-pager-info">共 ${list.length} 件商品 · 第 ${prodState.page}/${totalPages} 页</span>`;
     $('prodPager').innerHTML = pager;
+
+    const summaryEl = $('prodSummary');
+    if (summaryEl) {
+      summaryEl.innerHTML = prodHasActiveFilter()
+        ? `筛选出 <b>${list.length}</b> 件商品（全部 ${totalAll} 件）`
+        : `共 <b>${totalAll}</b> 件商品`;
+    }
+    const selCount = prodState.selected.size;
+    const selEl = $('prodSelectedInfo');
+    if (selEl) { selEl.hidden = selCount === 0; selEl.textContent = selCount ? '已选 ' + selCount + ' 件' : ''; }
+    document.querySelectorAll('#prodBulkBar [data-prod-bulk]').forEach(b => { b.disabled = selCount === 0; });
   }
   async function renderProducts() {
     /* 从看板待办卡片跳进来时，筛选控件要跟 prodState 保持一致 */
     if ($('prodCat').value !== prodState.cat) $('prodCat').value = prodState.cat;
     if ($('prodStatus').value !== prodState.status) $('prodStatus').value = prodState.status;
     if ($('prodKeyword').value !== prodState.keyword) $('prodKeyword').value = prodState.keyword;
+    if ($('prodSort') && $('prodSort').value !== prodState.sort) $('prodSort').value = prodState.sort;
     if (!(await fetchProducts())) return;
+    renderProductsTable();
+  }
+  function resetProdFilters() {
+    prodState.cat = 'all'; prodState.status = 'all'; prodState.keyword = ''; prodState.sort = 'id';
+    prodState.page = 1; prodState.selected.clear();
+    $('prodCat').value = 'all'; $('prodStatus').value = 'all'; $('prodKeyword').value = '';
+    if ($('prodSort')) $('prodSort').value = 'id';
     renderProductsTable();
   }
   $('prodCat').addEventListener('change', e => { prodState.cat = e.target.value; prodState.page = 1; renderProductsTable(); });
   $('prodStatus').addEventListener('change', e => { prodState.status = e.target.value; prodState.page = 1; renderProductsTable(); });
   $('prodKeyword').addEventListener('input', e => { prodState.keyword = e.target.value; prodState.page = 1; renderProductsTable(); });
+  $('prodResetBtn').addEventListener('click', resetProdFilters);
+  $('prodNewBtn').addEventListener('click', () => openProductModal(null));
+  if ($('prodSort')) $('prodSort').addEventListener('change', e => { prodState.sort = e.target.value; prodState.page = 1; renderProductsTable(); });
   $('prodPager').addEventListener('click', e => {
     const btn = e.target.closest('[data-prod-page]');
     if (!btn || btn.disabled) return;
@@ -541,7 +668,24 @@
     else prodState.page = Number(v) || 1;
     renderProductsTable();
   });
+  $('prodTable').addEventListener('change', e => {
+    const cb = e.target.closest('[data-prod-check]');
+    if (cb) {
+      const id = Number(cb.dataset.prodCheck);
+      if (cb.checked) prodState.selected.add(id); else prodState.selected.delete(id);
+      renderProductsTable();
+      return;
+    }
+    if (e.target && e.target.id === 'prodCheckAll') {
+      const list = getFilteredProducts();
+      const start = (prodState.page - 1) * prodState.pageSize;
+      const rows = list.slice(start, start + prodState.pageSize);
+      rows.forEach(p => { if (e.target.checked) prodState.selected.add(p.id); else prodState.selected.delete(p.id); });
+      renderProductsTable();
+    }
+  });
   $('prodTable').addEventListener('click', async e => {
+    if (e.target.closest('[data-prod-reset]')) { resetProdFilters(); return; }
     const toggleBtn = e.target.closest('[data-prod-toggle]');
     if (toggleBtn) {
       const id = Number(toggleBtn.dataset.prodToggle);
@@ -567,6 +711,100 @@
       if (!res.ok) { showToast(res.error || '补货失败'); return; }
       showToast('已为「' + (p ? p.name : '商品') + '」补货 50 件');
       if (await fetchProducts()) renderProductsTable();
+      return;
+    }
+    const delBtn = e.target.closest('[data-prod-del]');
+    if (delBtn) {
+      const id = Number(delBtn.dataset.prodDel);
+      const p = store.products.find(x => x.id === id);
+      confirmModal({
+        title: '删除商品 · #' + id,
+        message: '确定删除「' + esc(p ? p.name : '商品') + '」吗？删除后前台立即不再展示且不可恢复；已有订单或购物车记录的商品会被服务端拒绝，可改用「下架」。',
+        danger: true,
+        okText: '确认删除',
+        onConfirm: async () => {
+          const res = await api('/products/' + id, { method: 'DELETE' });
+          if (!res.ok) { showToast(res.error || '删除失败'); return; }
+          prodState.selected.delete(id);
+          showToast('已删除「' + (p ? p.name : '商品') + '」');
+          if (await fetchProducts()) renderProductsTable();
+        }
+      });
+    }
+  });
+  function openBulkRestockModal(ids) {
+    openModal({
+      title: '批量补货 · 已选 ' + ids.length + ' 件',
+      bodyHtml: `
+        <p class="adm-modal-text">为选中的 <b>${ids.length}</b> 件商品统一补货，数量累加到各自当前库存上。</p>
+        <div class="adm-field" style="margin-top:12px">
+          <label for="bulkRestockQty">每件补货数量 <em>*</em></label>
+          <input class="adm-input" id="bulkRestockQty" type="number" min="1" max="99999" step="1" value="50">
+          <span class="adm-hint">请输入 1~99999 的整数，默认 50 件。</span>
+        </div>
+        <div class="adm-form-err" id="bulkRestockErr" hidden></div>`,
+      footHtml: `<button class="adm-btn" type="button" id="bulkRestockCancel">取消</button><button class="adm-btn primary" type="button" id="bulkRestockOk">确认补货</button>`,
+      onMount() {
+        $('bulkRestockCancel').addEventListener('click', closeModal);
+        $('bulkRestockOk').addEventListener('click', async () => {
+          const errEl = $('bulkRestockErr');
+          const raw = $('bulkRestockQty').value.trim();
+          const qty = Number(raw);
+          if (raw === '' || !isFinite(qty) || Math.floor(qty) !== qty || qty < 1 || qty > 99999) {
+            showFormErr(errEl, '补货数量需为 1~99999 的整数');
+            return;
+          }
+          const btn = $('bulkRestockOk');
+          btn.disabled = true;
+          const res = await api('/products/restock', { method: 'POST', body: { ids: ids, amount: qty } });
+          btn.disabled = false;
+          if (!res.ok) { showFormErr(errEl, res.error || '补货失败'); return; }
+          closeModal();
+          showToast('已为 ' + ids.length + ' 件商品各补货 ' + qty + ' 件');
+          prodState.selected.clear();
+          if (await fetchProducts()) renderProductsTable();
+        });
+      }
+    });
+  }
+  $('prodBulkBar').addEventListener('click', async e => {
+    const btn = e.target.closest('[data-prod-bulk]');
+    if (!btn || btn.disabled) return;
+    const action = btn.dataset.prodBulk;
+    const ids = Array.from(prodState.selected);
+    if (!ids.length) { showToast('请先勾选要操作的商品'); return; }
+    if (action === 'on' || action === 'off') {
+      const on = action === 'on';
+      btn.disabled = true;
+      const res = await api('/products/batch-shelf', { method: 'POST', body: { ids: ids, onShelf: on } });
+      btn.disabled = false;
+      if (!res.ok) { showToast(res.error || '操作失败'); return; }
+      const n = res.updated != null ? res.updated : ids.length;
+      showToast(on ? ('已批量上架 ' + n + ' 件商品，前台恢复可购买') : ('已批量下架 ' + n + ' 件商品，前台不再展示'));
+      prodState.selected.clear();
+      if (await fetchProducts()) renderProductsTable();
+      return;
+    }
+    if (action === 'restock') { openBulkRestockModal(ids); return; }
+    if (action === 'delete') {
+      confirmModal({
+        title: '批量删除商品',
+        message: '确定删除选中的 ' + ids.length + ' 件商品吗？删除后不可恢复；已被订单或购物车引用的商品会被跳过并在提示中说明，可改用「批量下架」。',
+        danger: true,
+        okText: '确认删除',
+        onConfirm: async () => {
+          let okN = 0;
+          const fails = [];
+          for (const id of ids) {
+            const res = await api('/products/' + id, { method: 'DELETE' });
+            if (res.ok) { okN += 1; prodState.selected.delete(id); } else { fails.push('#' + id); }
+          }
+          showToast(fails.length
+            ? ('已删除 ' + okN + ' 件；' + fails.length + ' 件无法删除（存在订单 / 购物车引用）')
+            : ('已删除 ' + okN + ' 件商品'));
+          if (await fetchProducts()) renderProductsTable();
+        }
+      });
     }
   });
   $('prodRestockBtn').addEventListener('click', async () => {
@@ -574,7 +812,7 @@
     if (!ids.length) { showToast('当前筛选条件下没有可补货的商品'); return; }
     const res = await api('/products/restock', { method: 'POST', body: { ids: ids, mode: 'default' } });
     if (!res.ok) { showToast(res.error || '补货失败'); return; }
-    showToast('已将 ' + ids.length + ' 件商品补货至默认库存（主机 120，其余 100）');
+    showToast('已将 ' + ids.length + ' 件商品恢复为默认库存');
     if (await fetchProducts()) renderProductsTable();
   });
 
@@ -592,7 +830,10 @@
   }
 
   async function openProductModal(id) {
-    const p = store.products.find(x => x.id === id);
+    const isNew = id == null;
+    const p = isNew
+      ? { id: null, name: '', price: '', originPrice: null, stock: 10, onShelf: true, isFeatured: false, tag: '', badge: '', description: '', cat: (store.categories[0] || {}).slug || 'main', images: [], imgRaw: '' }
+      : store.products.find(x => x.id === id);
     if (!p) { showToast('未找到该商品'); return; }
     await ensureImageOptions();
     const cats = store.categories.length
@@ -603,7 +844,7 @@
     if (!editImages.length && p.imgRaw) editImages = [p.imgRaw];
 
     openModal({
-      title: '编辑商品 · #' + p.id,
+      title: isNew ? '新增商品' : ('编辑商品 · #' + p.id),
       bodyHtml: `
         <div class="adm-field">
           <label for="pmName">商品名称 <em>*</em></label>
@@ -659,8 +900,24 @@
         </div>
         <div class="adm-form-err" id="pmErr" hidden></div>
       `,
-      footHtml: `<button class="adm-btn" type="button" id="pmCancel">取消</button><button class="adm-btn primary" type="button" id="pmSave">保存修改</button>`,
+      footHtml: `<button class="adm-btn" type="button" id="pmCancel">取消</button><button class="adm-btn primary" type="button" id="pmSave">${isNew ? '创建商品' : '保存修改'}</button>`,
       onMount() {
+        // 下架商品不参与首页热销：取消勾选「上架销售」时同步取消并禁用「首页热门推荐」，与后端保存逻辑一致
+        const shelfEl = $('pmOnShelf');
+        const featEl = $('pmFeatured');
+        function syncFeatureState() {
+          if (!shelfEl || !featEl) return;
+          if (!shelfEl.checked) {
+            featEl.checked = false;
+            featEl.disabled = true;
+            featEl.title = '已下架商品不会出现在首页热销区，重新上架后可再勾选';
+          } else {
+            featEl.disabled = false;
+            featEl.removeAttribute('title');
+          }
+        }
+        shelfEl.addEventListener('change', syncFeatureState);
+        syncFeatureState();
         const box = $('pmImages');
         function paintImages() {
           if (!box) return;
@@ -759,18 +1016,18 @@
           if (tag.length > 60 || badge.length > 60) return showFormErr(errEl, '标签 / 角标不能超过 60 个字');
           if (desc.length > 2000) return showFormErr(errEl, '商品描述不能超过 2000 字');
           btn.disabled = true;
-          const res = await api('/products/' + p.id, {
-            method: 'PUT',
-            body: {
-              name: name, price: priceNum, originPrice: originVal, stock: stockNum,
-              onShelf: $('pmOnShelf').checked, isFeatured: $('pmFeatured').checked,
-              category: $('pmCategory').value, description: desc, tag: tag, badge: badge, images: images
-            }
-          });
+          const payload = {
+            name: name, price: priceNum, originPrice: originVal, stock: stockNum,
+            onShelf: $('pmOnShelf').checked, isFeatured: $('pmFeatured').checked,
+            category: $('pmCategory').value, description: desc, tag: tag, badge: badge, images: images
+          };
+          const res = isNew
+            ? await api('/products', { method: 'POST', body: payload })
+            : await api('/products/' + p.id, { method: 'PUT', body: payload });
           btn.disabled = false;
-          if (!res.ok) return showFormErr(errEl, res.error || '保存失败');
+          if (!res.ok) return showFormErr(errEl, res.error || (isNew ? '创建失败' : '保存失败'));
           closeModal();
-          showToast('商品已保存，前台已同步生效');
+          showToast(isNew ? '新商品已创建，前台已同步生效' : '商品已保存，前台已同步生效');
           if (await fetchProducts()) renderProductsTable();
         });
       }
@@ -901,70 +1158,180 @@
   $('prodCatMgrBtn').addEventListener('click', openCategoryModal);
 
   /* ================= 模块 3：订单管理 ================= */
+  function orderCanSign(o) {
+    return !o.unpaid && !o.refunded && !o.cancelled && Number(o.statusIndex) === 2;
+  }
+  function orderActionsHtml(o) {
+    const idx = Math.max(0, Math.min(3, Number(o.statusIndex) || 0));
+    const detail = `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
+    if (o.unpaid) {
+      // 待付款：只提示原因 + 查看详情，不摆不可点的「发货」按钮
+      return `<span class="adm-done-text adm-wait-pay">等待买家付款</span>${detail}`;
+    }
+    if (o.cancelled) return detail;
+    if (o.refunded) return detail;
+    if (idx === 0) {
+      return `<button class="adm-btn primary sm" type="button" data-order-ship="${esc(o.id)}">发货</button>${detail}`;
+    }
+    if (idx === 1) {
+      return `<button class="adm-btn sm" type="button" data-order-advance="${esc(o.id)}" data-target="2" title="已填单号，等待承运商揽收后可转为运输中">转为运输中</button>` +
+        `<button class="adm-btn sm" type="button" data-order-ship-edit="${esc(o.id)}">修改单号</button>${detail}`;
+    }
+    if (idx === 2) {
+      // 确认签收为不可回退操作：降级为普通按钮，点击后弹二次确认
+      return `<button class="adm-btn sm" type="button" data-order-advance="${esc(o.id)}" data-target="3" title="确认签收前会二次确认">确认签收</button>${detail}`;
+    }
+    let after = '';
+    if (o.afterSaleStatus === '待审核') {
+      after = `<button class="adm-btn primary sm" type="button" data-order-returns="待审核" title="跳到售后审核列表处理待审核申请">处理售后</button>`;
+    } else if (o.afterSaleStatus === '已通过') {
+      after = `<button class="adm-btn primary sm" type="button" data-order-returns="已通过" title="跳到售后审核列表确认退款完成">去退款</button>`;
+    }
+    return after + detail;
+  }
+  function updateBatchSignBtn() {
+    const btn = $('orderBatchSignBtn');
+    if (!btn) return;
+    const n = orderState.selected.size;
+    btn.hidden = n === 0;
+    btn.disabled = n === 0;
+    btn.textContent = n ? `批量确认签收（${n}）` : '批量确认签收';
+  }
   async function renderOrdersAdmin() {
     if ($('orderKeyword').value !== orderState.keyword) $('orderKeyword').value = orderState.keyword;
-    const qs = '?status=' + encodeURIComponent(orderState.status) + '&keyword=' + encodeURIComponent(orderState.keyword || '');
+    const qs = '?status=' + encodeURIComponent(orderState.status) +
+      '&keyword=' + encodeURIComponent(orderState.keyword || '') +
+      '&page=' + encodeURIComponent(orderState.page) +
+      '&pageSize=' + encodeURIComponent(orderState.pageSize);
     const res = await api('/orders' + qs);
     if (!res.ok) { if (res.status !== 401) showToast(res.error || '订单加载失败'); return; }
     const counts = res.counts || {};
+    const list = res.list || [];
+    const filteredTotal = Number(res.filteredTotal != null ? res.filteredTotal : list.length) || 0;
+    const totalPages = Math.max(1, Number(res.totalPages) || 1);
+    const page = Math.max(1, Math.min(totalPages, Number(res.page) || 1));
+    orderState.page = page;
+    orderState.totalPages = totalPages;
+    orderState.updatedAt = new Date();
+
+    // 只保留当前页仍可签收的勾选项，避免翻页 / 轮询后残留
+    const eligibleIds = new Set(list.filter(orderCanSign).map(o => o.id));
+    orderState.selected = new Set(Array.from(orderState.selected).filter(id => eligibleIds.has(id)));
+
+    // 状态 Tab：售后是独立维度，用分隔线 + 虚线边框与履约状态分开，并在 title 里说明口径
     $('orderTabs').innerHTML = ORDER_TABS.map(t => {
       const cnt = Number(counts[t.key]) || 0;
-      return `<button class="adm-tab${orderState.status === t.key ? ' active' : ''}" type="button" data-order-tab="${t.key}">${esc(t.label)}<span class="adm-count">${cnt}</span></button>`;
+      const active = orderState.status === t.key;
+      const disabled = cnt === 0 && !active;
+      const sep = t.aftersale ? '<span class="adm-tab-sep" role="separator" aria-hidden="true"></span>' : '';
+      return sep + `<button class="adm-tab${active ? ' active' : ''}${t.aftersale ? ' adm-tab-aftersale' : ''}" type="button" data-order-tab="${t.key}" title="${esc(t.title || t.label)}"${disabled ? ' disabled aria-disabled="true"' : ''}>${esc(t.label)}<span class="adm-count">${cnt}</span></button>`;
     }).join('');
 
-    const list = res.list || [];
+    const selectable = list.filter(orderCanSign);
+    const allChecked = selectable.length > 0 && selectable.every(o => orderState.selected.has(o.id));
+    const rowsHtml = list.length ? list.map(o => {
+      const items = Array.isArray(o.items) ? o.items : [];
+      const addr = o.address || {};
+      const canSelect = orderCanSign(o);
+      const checked = canSelect && orderState.selected.has(o.id);
+      const checkCell = canSelect
+        ? `<input class="adm-ord-check" type="checkbox" data-order-select="${esc(o.id)}"${checked ? ' checked' : ''} aria-label="选择订单 ${esc(o.id)} 以批量确认签收">`
+        : '';
+      const itemsHtml = items.length
+        ? `<div class="adm-ord-items">${items.map(it => `<div class="adm-ord-item"><span class="adm-ord-name" title="${esc(it.name)}${it.variant ? esc(' · ' + it.variant) : ''}">${esc(it.name)}</span><span class="adm-ord-qty">× ${Number(it.qty) || 0}</span></div>`).join('')}</div>`
+        : '<span class="adm-muted-inline">—</span>';
+      const trackingHtml = o.trackingNo
+        ? `<span class="adm-track-no">${esc(o.trackingNo)}</span>${o.shippingCarrier ? `<div class="adm-cell-sub adm-carrier">${esc(o.shippingCarrier)}</div>` : ''}`
+        : '<span class="adm-muted-inline">—</span>';
+      return `<tr data-order-row="${esc(o.id)}"${canSelect ? ' data-order-eligible="1"' : ''}>
+        <td class="adm-col-check">${checkCell}</td>
+        <td><b class="adm-nowrap">${esc(o.id)}</b><div class="adm-cell-sub">${esc(o.date || '—')}</div></td>
+        <td><div class="adm-buyer-name" title="${esc(addr.fName || '')}">${esc(addr.fName || '—')}</div><div class="adm-cell-sub"><span class="adm-email" title="${esc(o.email || '')}">${esc(o.email || '')}</span></div></td>
+        <td>${itemsHtml}</td>
+        <td class="is-num"><div class="adm-amt">${money(o.total)}</div><div class="adm-cell-sub">${esc(o.payName || '在线支付')}</div></td>
+        <td><div class="adm-badge-stack">${orderStatusBadge(o)}</div></td>
+        <td>${trackingHtml}</td>
+        <td><div class="adm-row-actions">${orderActionsHtml(o)}</div></td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="8" class="adm-empty-cell">当前筛选条件下没有订单。可切换状态 Tab、清空搜索词，或到前台下一单试试。</td></tr>';
+
     $('orderTable').innerHTML = `
-      <thead><tr><th>订单号 / 下单时间</th><th>买家 / 收货人</th><th>商品明细</th><th>实付金额</th><th>订单状态</th><th>物流单号</th><th>操作</th></tr></thead>
-      <tbody>${list.length ? list.map(o => {
-        const idx = Math.max(0, Math.min(3, Number(o.statusIndex) || 0));
-        const items = Array.isArray(o.items) ? o.items : [];
-        const addr = o.address || {};
-        const fullItems = items.map(it => it.name + ' × ' + it.qty).join('、');
-        const names = items.slice(0, 2).map(it => `${esc(it.name)} × ${it.qty}`).join('、');
-        const more = items.length > 2 ? ` 等 ${items.length} 件商品` : '';
-        const refunded = !!o.refunded;
-        let actions = '';
-        if (o.unpaid) {
-          actions = `<span class="adm-done-text" style="color:#9A5B18">等待买家付款</span>` +
-            `<button class="adm-btn sm" type="button" disabled title="买家尚未付款，不能发货">发货</button>` +
-            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
-        } else if (refunded) {
-          actions = `<span class="adm-done-text">已退款</span>` +
-            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
-        } else if (idx === 0) {
-          actions = `<button class="adm-btn primary sm" type="button" data-order-ship="${esc(o.id)}">发货</button>` +
-            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
-        } else if (idx === 1) {
-          actions = `<button class="adm-btn primary sm" type="button" data-order-advance="${esc(o.id)}" data-target="2">转为运输中</button>` +
-            `<button class="adm-btn sm" type="button" data-order-ship-edit="${esc(o.id)}">修改单号</button>` +
-            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">详情</button>`;
-        } else if (idx === 2) {
-          actions = `<button class="adm-btn primary sm" type="button" data-order-advance="${esc(o.id)}" data-target="3">确认签收</button>` +
-            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">详情</button>`;
-        } else {
-          actions = `<span class="adm-done-text">已完成</span>` +
-            `<button class="adm-btn sm" type="button" data-order-detail="${esc(o.id)}">查看详情</button>`;
-        }
-        return `<tr data-order-row="${esc(o.id)}">
-          <td><b>${esc(o.id)}</b><div class="adm-cell-sub">${esc(o.date || '—')}</div></td>
-          <td><div>${esc(addr.fName || '—')}</div><div class="adm-cell-sub">${esc(o.email || '')}</div></td>
-          <td><div class="adm-cell-clip" title="${esc(fullItems)}">${names || '—'}${more}</div></td>
-          <td><b>${money(o.total)}</b><div class="adm-cell-sub adm-nowrap">${esc(o.payName || '在线支付')}</div></td>
-          <td>${orderStatusBadge(o)}</td>
-          <td>${o.trackingNo ? `<span class="adm-track-no">${esc(o.trackingNo)}</span>${o.shippingCarrier ? `<div class="adm-cell-sub">${esc(o.shippingCarrier)}</div>` : ''}` : '—'}</td>
-          <td><div class="adm-row-actions">${actions}</div></td>
-        </tr>`;
-      }).join('') : '<tr><td colspan="7" class="adm-empty-cell">当前筛选条件下没有订单。可切换状态 Tab、清空搜索词，或到前台下一单试试。</td></tr>'}</tbody>`;
+      <colgroup>
+        <col class="adm-c-check"><col class="adm-c-order"><col class="adm-c-buyer"><col class="adm-c-items"><col class="adm-c-amount"><col class="adm-c-status"><col class="adm-c-logi"><col class="adm-c-act">
+      </colgroup>
+      <thead><tr>
+        <th class="adm-col-check"><input class="adm-ord-check" id="orderSelectAll" type="checkbox" title="全选本页可签收（运输中）的订单" aria-label="全选本页可签收的订单"${allChecked ? ' checked' : ''}${selectable.length ? '' : ' disabled'}></th>
+        <th>订单号 / 下单时间</th>
+        <th title="显示收货人姓名与买家账号邮箱；完整收货地址见订单详情">收货人 / 买家邮箱</th>
+        <th>商品明细</th>
+        <th class="is-num">实付金额</th>
+        <th>订单状态</th>
+        <th>物流单号 / 物流公司</th>
+        <th>操作</th>
+      </tr></thead>
+      <tbody>${rowsHtml}</tbody>`;
+
+    // 表格底部：总数 / 当前筛选 / 更新时间 / 分页
+    const from = filteredTotal === 0 ? 0 : (page - 1) * orderState.pageSize + 1;
+    const to = Math.min(filteredTotal, from + list.length - 1);
+    const sumEl = $('orderSummary');
+    if (sumEl) {
+      const hasFilter = orderState.status !== 'all' || Boolean((orderState.keyword || '').trim());
+      const totalCnt = Number(counts.all) || 0;
+      const parts = [`共 ${totalCnt} 笔订单`];
+      if (hasFilter) {
+        // 有筛选时才单独报「当前筛选」，未筛选时不重复报一次同样的总数
+        parts.push(`当前筛选 ${filteredTotal} 笔${filteredTotal ? `（第 ${from}–${to} 条）` : ''}`);
+      } else if (filteredTotal) {
+        parts.push(`第 ${from}–${to} 条`);
+      }
+      const afterCnt = Number(counts.aftersale) || 0;
+      if (afterCnt > 0) parts.push(`售后标记 ${afterCnt} 笔（独立维度：可与履约状态重叠，已退款订单只在此 Tab 统计）`);
+      parts.push('更新于 ' + fmtClock(orderState.updatedAt));
+      sumEl.textContent = parts.join(' · ');
+    }
+    const pagerEl = $('orderPager');
+    if (pagerEl) {
+      let html = `<label class="adm-page-size">每页 <select class="adm-select adm-select-sm" id="orderPageSize" aria-label="每页显示订单数">` +
+        [10, 20, 50].map(n => `<option value="${n}"${orderState.pageSize === n ? ' selected' : ''}>${n} 条</option>`).join('') +
+        '</select></label>';
+      html += `<button class="adm-btn sm" type="button" data-order-page="prev"${page <= 1 ? ' disabled' : ''}>上一页</button>`;
+      const pages = [];
+      if (totalPages <= 7) {
+        for (let i = 1; i <= totalPages; i++) pages.push(i);
+      } else {
+        pages.push(1);
+        const s = Math.max(2, page - 1);
+        const e = Math.min(totalPages - 1, page + 1);
+        if (s > 2) pages.push('…');
+        for (let i = s; i <= e; i++) pages.push(i);
+        if (e < totalPages - 1) pages.push('…');
+        pages.push(totalPages);
+      }
+      pages.forEach(p => {
+        if (p === '…') html += '<span class="adm-page-ellipsis" aria-hidden="true">…</span>';
+        else html += `<button class="adm-btn sm${p === page ? ' active' : ''}" type="button" data-order-page="${p}"${p === page ? ' aria-current="page"' : ''}>${p}</button>`;
+      });
+      html += `<button class="adm-btn sm" type="button" data-order-page="next"${page >= totalPages ? ' disabled' : ''}>下一页</button>`;
+      html += `<span class="adm-pager-info">第 ${page} / ${totalPages} 页</span>`;
+      pagerEl.innerHTML = html;
+    }
+    updateBatchSignBtn();
   }
   $('orderTabs').addEventListener('click', e => {
     const tab = e.target.closest('[data-order-tab]');
-    if (!tab) return;
+    if (!tab || tab.disabled) return;
+    if (orderState.status === tab.dataset.orderTab) return;
     orderState.status = tab.dataset.orderTab;
+    orderState.page = 1;
+    orderState.selected.clear();
     renderOrdersAdmin();
   });
   let orderKwTimer = null;
   $('orderKeyword').addEventListener('input', e => {
     orderState.keyword = e.target.value;
+    orderState.page = 1;
+    orderState.selected.clear();
     clearTimeout(orderKwTimer);
     orderKwTimer = setTimeout(() => renderOrdersAdmin(), 220);
   });
@@ -974,33 +1341,109 @@
     showToast('订单数据已刷新');
   });
   $('orderExportBtn').addEventListener('click', exportOrdersCsv);
-  $('orderTable').addEventListener('click', async e => {
+  $('orderPager').addEventListener('click', e => {
+    const btn = e.target.closest('[data-order-page]');
+    if (!btn || btn.disabled) return;
+    const v = btn.dataset.orderPage;
+    if (v === 'prev') orderState.page = Math.max(1, orderState.page - 1);
+    else if (v === 'next') orderState.page = Math.min(orderState.totalPages || 1, orderState.page + 1);
+    else orderState.page = Number(v) || 1;
+    orderState.selected.clear();
+    renderOrdersAdmin();
+  });
+  $('orderPager').addEventListener('change', e => {
+    if (e.target && e.target.id === 'orderPageSize') {
+      orderState.pageSize = Number(e.target.value) || 10;
+      orderState.page = 1;
+      orderState.selected.clear();
+      renderOrdersAdmin();
+    }
+  });
+  $('orderTable').addEventListener('change', e => {
+    if (e.target && e.target.id === 'orderSelectAll') {
+      const on = e.target.checked;
+      $('orderTable').querySelectorAll('[data-order-select]').forEach(cb => {
+        cb.checked = on;
+        if (on) orderState.selected.add(cb.dataset.orderSelect);
+        else orderState.selected.delete(cb.dataset.orderSelect);
+      });
+      updateBatchSignBtn();
+      return;
+    }
+    const cb = e.target.closest ? e.target.closest('[data-order-select]') : null;
+    if (cb) {
+      if (cb.checked) orderState.selected.add(cb.dataset.orderSelect);
+      else orderState.selected.delete(cb.dataset.orderSelect);
+      const all = $('orderSelectAll');
+      const boxes = Array.from($('orderTable').querySelectorAll('[data-order-select]'));
+      if (all) all.checked = boxes.length > 0 && boxes.every(b => b.checked);
+      updateBatchSignBtn();
+    }
+  });
+  async function advanceOrderStatus(id, target) {
+    const res = await api('/orders/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { statusIndex: target } });
+    if (!res.ok) { showToast(res.error || '状态更新失败'); return; }
+    showToast('订单 ' + id + ' 已更新为「' + (target === 2 ? '运输中' : '已签收') + '」');
+    renderOrdersAdmin();
+    updateNavBadges();
+  }
+  const orderBatchSignBtnEl = $('orderBatchSignBtn');
+  if (orderBatchSignBtnEl) {
+    orderBatchSignBtnEl.addEventListener('click', () => {
+      const ids = Array.from(orderState.selected);
+      if (!ids.length) return;
+      confirmModal({
+        title: '批量确认签收',
+        message: `确认将选中的 <b>${ids.length}</b> 笔「运输中」订单标记为「已签收」吗？<br>签收后订单履约完成，不可回退。`,
+        okText: '批量签收',
+        onConfirm: async () => {
+          let okCount = 0;
+          const errs = [];
+          for (const id of ids) {
+            const res = await api('/orders/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { statusIndex: 3 } });
+            if (res.ok) okCount++;
+            else errs.push(res.error || '更新失败');
+          }
+          orderState.selected.clear();
+          if (okCount > 0) showToast(`已签收 ${okCount} 笔订单` + (errs.length ? `，${errs.length} 笔失败：${errs[0]}` : ''));
+          else showToast('批量签收失败：' + (errs[0] || '请稍后重试'));
+          await renderOrdersAdmin();
+          updateNavBadges();
+        }
+      });
+    });
+  }
+  $('orderTable').addEventListener('click', e => {
     const shipBtn = e.target.closest('[data-order-ship]');
     if (shipBtn) { openShipModal(shipBtn.dataset.orderShip, false); return; }
     const editBtn = e.target.closest('[data-order-ship-edit]');
     if (editBtn) { openShipModal(editBtn.dataset.orderShipEdit, true); return; }
     const detailBtn = e.target.closest('[data-order-detail]');
     if (detailBtn) { openOrderDetailModal(detailBtn.dataset.orderDetail); return; }
+    const retBtn = e.target.closest('[data-order-returns]');
+    if (retBtn) {
+      returnState.status = retBtn.dataset.orderReturns;
+      if (getHashModule() === 'returns') renderReturnsAdmin(); else location.hash = '#returns';
+      return;
+    }
     const advBtn = e.target.closest('[data-order-advance]');
     if (advBtn) {
       const id = advBtn.dataset.orderAdvance;
       const target = Number(advBtn.dataset.target);
+      if (target === 3) {
+        confirmModal({
+          title: '确认签收订单',
+          message: `确认将订单 <b>${esc(id)}</b> 标记为「已签收」吗？<br>签收后订单履约完成，不可回退。`,
+          okText: '确认签收',
+          onConfirm: () => advanceOrderStatus(id, target)
+        });
+        return;
+      }
       advBtn.disabled = true;
-      const res = await api('/orders/' + encodeURIComponent(id) + '/status', { method: 'POST', body: { statusIndex: target } });
-      advBtn.disabled = false;
-      if (!res.ok) { showToast(res.error || '状态更新失败'); return; }
-      showToast('订单 ' + id + ' 已更新为「' + (target === 2 ? '运输中' : '已签收') + '」');
-      renderOrdersAdmin();
-      updateNavBadges();
+      advanceOrderStatus(id, target).finally(() => { if (advBtn.isConnected) advBtn.disabled = false; });
     }
   });
 
-  function genTrackingNo() {
-    const d = new Date();
-    const ymd = '' + d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-    const rnd = String(Math.floor(1000 + Math.random() * 9000));
-    return 'PF' + ymd + rnd;
-  }
   async function openShipModal(orderId, isEdit) {
     const res = await api('/orders/' + encodeURIComponent(orderId));
     if (!res.ok || !res.order) { showToast(res.error || '未找到该订单'); return; }
@@ -1008,9 +1451,10 @@
     const addr = o.address || {};
     const items = Array.isArray(o.items) ? o.items : [];
     const summary = items.map(it => `${esc(it.name)}${it.variant ? ' · ' + esc(it.variant) : ''} × ${it.qty}`).join('<br>') || '—';
-    const prefill = o.trackingNo || genTrackingNo();
+    const originalNo = (o.trackingNo || '').trim();
     const carrier = o.shippingCarrier || CARRIERS[0];
     const carrierList = CARRIERS.indexOf(carrier) === -1 ? [carrier].concat(CARRIERS) : CARRIERS;
+    const prefill = originalNo || genTrackingNo(carrier);
     openModal({
       title: (isEdit ? '修改物流单号 - ' : '订单发货 - ') + o.id,
       bodyHtml: `
@@ -1023,19 +1467,42 @@
           <div><b>实付金额：</b>${money(o.total)}</div>
         </div>
         <div class="adm-field">
-          <label for="shipNo">物流单号 <em>*</em></label>
-          <input class="adm-input" id="shipNo" type="text" value="${esc(prefill)}" placeholder="填写或修改物流单号">
-        </div>
-        <div class="adm-field">
           <label for="shipCarrier">物流公司</label>
           <select class="adm-select" id="shipCarrier">
             ${carrierList.map(c => `<option value="${esc(c)}"${c === carrier ? ' selected' : ''}>${esc(c)}</option>`).join('')}
           </select>
         </div>
+        <div class="adm-field">
+          <label for="shipNo">物流单号 <em>*</em></label>
+          <input class="adm-input" id="shipNo" type="text" value="${esc(prefill)}" placeholder="填写或修改物流单号" autocomplete="off" spellcheck="false">
+          <div class="adm-hint" id="shipNoHint"></div>
+        </div>
+        <div class="adm-hint">${isEdit
+          ? '修改单号不会重复写入状态日志；保存后前台「账户」页实时同步新的物流公司与单号。'
+          : '确认发货后订单状态变为「已发货」并写入状态时间线；未手动填写时，单号会按所选物流公司的格式自动生成。'}</div>
         <div class="adm-form-err" id="shipErr" hidden></div>
       `,
-      footHtml: `<button class="adm-btn" type="button" id="shipCancel">取消</button><button class="adm-btn primary" type="button" id="shipOk">${isEdit ? '保存单号' : '确认发货'}</button>`,
+      footHtml: `<button class="adm-btn" type="button" id="shipCancel">取消</button><button class="adm-btn" type="button" id="shipRegen" title="按所选物流公司的格式重新生成一个示例单号">重新生成单号</button><button class="adm-btn primary" type="button" id="shipOk">${isEdit ? '保存单号' : '确认发货'}</button>`,
       onMount() {
+        let autoNo = !originalNo;  // 新发货且未手填：切换物流公司时联动重生成对应格式的单号
+        const syncHint = () => {
+          const car = $('shipCarrier').value;
+          const fmt = CARRIER_FORMATS[car];
+          $('shipNoHint').textContent = fmt ? ('单号格式：' + fmt.hint) : '自定义物流公司：请填写对应承运商的真实单号';
+        };
+        syncHint();
+        $('shipCarrier').addEventListener('change', () => {
+          if (autoNo) $('shipNo').value = genTrackingNo($('shipCarrier').value);
+          $('shipNoHint').textContent = CARRIER_FORMATS[$('shipCarrier').value]
+            ? ('单号格式：' + CARRIER_FORMATS[$('shipCarrier').value].hint)
+            : '自定义物流公司：请填写对应承运商的真实单号';
+        });
+        $('shipNo').addEventListener('input', () => { autoNo = false; const e2 = $('shipErr'); if (e2) e2.hidden = true; });
+        $('shipRegen').addEventListener('click', () => {
+          $('shipNo').value = genTrackingNo($('shipCarrier').value);
+          autoNo = true;
+          const e2 = $('shipErr'); if (e2) e2.hidden = true;
+        });
         $('shipCancel').addEventListener('click', closeModal);
         $('shipOk').addEventListener('click', async () => {
           const no = $('shipNo').value.trim();
@@ -1055,6 +1522,124 @@
         });
       }
     });
+  }
+  // 物流地图（内联 SVG 示意路线：发货仓 → 分拨中心 → 收货地，按履约阶段推进，无外网依赖）
+  const MAP_ROUTE_D = 'M 84 138 C 142 146 166 100 208 90 S 260 80 284 72 C 326 66 352 118 396 126 S 436 124 450 124';
+  const MAP_STAGE_COLOR = { '已发货': '#5B3FB5', '运输中': '#1D5C96', '已签收': '#237044' };
+  const clipText = (s, n) => { s = String(s == null ? '' : s); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  function mapChip(x, y, w, title, sub, accent) {
+    return `<g>
+      <rect x="${x}" y="${y}" width="${w}" height="38" rx="10" fill="#FFFFFF" stroke="#DCE5DE"/>
+      <circle cx="${x + 13}" cy="${y + 12}" r="3.2" fill="${accent}"/>
+      <text x="${x + 21}" y="${y + 15.5}" font-size="10.5" font-weight="700" fill="#1F3A4D">${esc(clipText(title, 12))}</text>
+      <text x="${x + 11}" y="${y + 30}" font-size="9.5" fill="#5B6770">${esc(clipText(sub, 24))}</text>
+    </g>`;
+  }
+  function renderTransitMap(rt) {
+    const idx = Math.max(1, Math.min(3, Number(rt.statusIndex) || 1));
+    const p = Math.max(0, Math.min(1, Number(rt.progress) || 0));
+    const len = Math.round(p * 1000) / 10;   // pathLength=100：已走部分占 len
+    const origin = rt.origin || {}, hub = rt.hub || {}, dest = rt.destination || {};
+    const hubDone = idx >= 2, destDone = idx >= 3;
+    const hubFill = hubDone ? '#1F5C4C' : '#FFFFFF', hubStroke = hubDone ? '#FFFFFF' : '#7FA093';
+    const destFill = destDone ? '#C4533A' : '#FFFFFF';
+    return `<svg class="adm-map-svg" viewBox="0 0 540 200" role="img" aria-label="物流路线示意地图：${esc(origin.name || '发货仓')} 经 ${esc(hub.name || '分拨中心')} 发往 ${esc(dest.city || '收货地')}">
+      <defs><clipPath id="admMapClip"><rect width="540" height="200" rx="12"/></clipPath></defs>
+      <rect width="540" height="200" rx="12" fill="#EEF3EC"/>
+      <g clip-path="url(#admMapClip)">
+        <path d="M 398 0 C 432 30 486 36 540 22 L 540 0 Z" fill="#D5E8F4"/>
+        <rect x="42" y="40" width="64" height="32" rx="11" fill="#D6EAD2"/>
+        <rect x="406" y="64" width="54" height="24" rx="9" fill="#D6EAD2"/>
+        <rect x="152" y="152" width="72" height="32" rx="10" fill="#D9E9D5"/>
+        <rect x="224" y="120" width="50" height="26" rx="9" fill="#E1EAE0"/>
+        <rect x="318" y="36" width="56" height="26" rx="9" fill="#E1EAE0"/>
+        <rect x="62" y="116" width="52" height="28" rx="9" fill="#E1EAE0"/>
+        <g fill="none" stroke-linecap="round">
+          <path d="M 22 0 C 40 64 34 138 52 200" stroke="#F7E6BF" stroke-width="12"/>
+          <path d="M 22 0 C 40 64 34 138 52 200" stroke="#FBF1D7" stroke-width="1.6" stroke-dasharray="7 7"/>
+          <path d="M 0 108 C 150 96 330 118 540 100" stroke="#FFFFFF" stroke-width="9"/>
+          <path d="M 206 0 C 198 78 228 148 212 200" stroke="#FFFFFF" stroke-width="7"/>
+          <path d="M 392 0 C 382 70 410 148 396 200" stroke="#FFFFFF" stroke-width="6"/>
+          <path d="M 0 176 C 140 164 300 184 540 170" stroke="#FFFFFF" stroke-width="5"/>
+          <path d="M 118 48 C 200 62 300 138 374 170" stroke="#FFFFFF" stroke-width="4.5"/>
+        </g>
+        <g font-size="8.5" fill="#93A99C">
+          <text x="10" y="64" transform="rotate(-80 16 64)">I-880</text>
+          <text x="70" y="102">E Santa Clara St</text>
+          <text x="232" y="190" transform="rotate(4 232 190)">E William St</text>
+          <text x="408" y="56">N 1st St</text>
+        </g>
+        <!-- 路线：底色 → 未到达虚线段 → 已走实线段 -->
+        <path d="${MAP_ROUTE_D}" fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" opacity=".92"/>
+        <path d="${MAP_ROUTE_D}" fill="none" stroke="#9FB6A8" stroke-width="3" stroke-linecap="round" stroke-dasharray="1.5 7"/>
+        <path id="admMapRoute" d="${MAP_ROUTE_D}" pathLength="100" fill="none" stroke="#1F5C4C" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${len} 100"/>
+        <!-- 途经点：发货仓 / 分拨中心 / 收货地 -->
+        <circle cx="84" cy="138" r="7.5" fill="#1F5C4C" stroke="#FFFFFF" stroke-width="2.5"/>
+        <circle cx="84" cy="138" r="2.4" fill="#FFFFFF"/>
+        <circle cx="284" cy="72" r="7.5" fill="${hubFill}" stroke="${hubStroke}" stroke-width="2.5"/>
+        <rect x="281.2" y="69.2" width="5.6" height="5.6" rx="1" transform="rotate(45 284 72)" fill="${hubDone ? '#FFFFFF' : '#7FA093'}"/>
+        <circle cx="450" cy="124" r="7.5" fill="${destFill}" stroke="${destDone ? '#FFFFFF' : '#C4533A'}" stroke-width="2.5"/>
+        <circle cx="450" cy="124" r="2.4" fill="${destDone ? '#FFFFFF' : '#C4533A'}"/>
+        ${mapChip(12, 150, 146, '发货仓', origin.name || '—', '#1F5C4C')}
+        ${mapChip(208, 10, 154, '分拨中心', hub.name || '—', hubDone ? '#1F5C4C' : '#9DB3A5')}
+        ${mapChip(372, 140, 158, '收货地', dest.city || '—', '#C4533A')}
+      </g>
+      <!-- 在途车辆：由 onMount 按路线进度定位 -->
+      <g id="admMapTruck" class="adm-map-truck${destDone ? ' is-done' : ''}" data-progress="${p}" transform="translate(84 138)">
+        <circle class="adm-map-pulse" r="12.5" fill="none" stroke="#1F5C4C" stroke-width="1.5"/>
+        <ellipse cx="0" cy="11.5" rx="11" ry="3.2" fill="#1F3A4D" opacity=".16"/>
+        <circle r="12.5" fill="#FFFFFF" stroke="#1F5C4C" stroke-width="2"/>
+        <rect x="-8.5" y="-6.5" width="10.5" height="8.8" rx="1.8" fill="#1F5C4C"/>
+        <path d="M2 -3.4 h4.2 l3.8 3.8 v3.9 h-8 z" fill="#2F7A66"/>
+        <circle cx="-5.2" cy="3.4" r="2.1" fill="#1F3A4D" stroke="#FFFFFF" stroke-width="1.1"/>
+        <circle cx="5.4" cy="3.4" r="2.1" fill="#1F3A4D" stroke="#FFFFFF" stroke-width="1.1"/>
+      </g>
+      <text x="532" y="194" text-anchor="end" font-size="8.5" fill="#8CA397">示意地图 · 非实时 GPS 定位</text>
+    </svg>`;
+  }
+  function renderLogisticsHtml(o) {
+    const rt = o.logisticsRoute;
+    if (!o.trackingNo || !rt) {
+      return '<div class="adm-info-box adm-logi-box"><span class="adm-muted-inline">尚未发货，暂无物流信息；发货后会生成物流单号、路线地图与物流轨迹。</span></div>';
+    }
+    const stage = rt.stage || o.fulfillmentStatus || o.status || '已发货';
+    const stageColor = MAP_STAGE_COLOR[stage] || '#5B3FB5';
+    const steps = Array.isArray(rt.steps) ? rt.steps : [];
+    return `<div class="adm-logi-card" id="admLogiCard">
+      <div class="adm-logi-head">
+        <div class="adm-logi-id">
+          <span class="adm-carrier-chip">${esc(rt.carrier || o.shippingCarrier || '未指定')}</span>
+          <b class="adm-track-no adm-track-lg">${esc(rt.trackingNo || o.trackingNo)}</b>
+          <button class="adm-btn sm" type="button" id="detailCopyTracking" data-copy-text="${esc(rt.trackingNo || o.trackingNo)}">复制单号</button>
+        </div>
+        <span class="adm-logi-stage" style="color:${stageColor};border-color:${stageColor}33;background:${stageColor}14">${esc(stage)}</span>
+      </div>
+      <figure class="adm-map">${renderTransitMap(rt)}</figure>
+      <div class="adm-logi-meta">
+        <span class="adm-logi-eta">${esc(rt.eta || '')}</span>
+        <span>最近更新 ${esc(fmtTime(rt.updatedAt || ''))}</span>
+      </div>
+      ${steps.length ? `<ol class="adm-track-steps" aria-label="物流轨迹">${steps.map((s, i) => `<li class="adm-track-step${i === 0 ? ' is-latest' : ''}">
+          <span class="adm-track-dot" aria-hidden="true"></span>
+          <div class="adm-track-body">
+            <div class="adm-track-desc"><b>${esc(s.status)}</b><span>${esc(s.desc || '')}</span></div>
+            <div class="adm-track-time">${esc(fmtTime(s.time || ''))}${s.place ? ' · ' + esc(s.place) : ''}</div>
+          </div>
+        </li>`).join('')}</ol>` : ''}
+      <div class="adm-hint">地图为演示示意路线（非实时定位）；真实物流轨迹以承运商官网查询结果为准。需要改单号可在列表操作列点「修改单号」。</div>
+    </div>`;
+  }
+  function initTransitMap() {
+    const routeEl = $('admMapRoute');
+    const truck = $('admMapTruck');
+    if (!routeEl || !truck || typeof routeEl.getTotalLength !== 'function') return;
+    try {
+      const total = routeEl.getTotalLength();
+      const progress = Math.max(0, Math.min(1, Number(truck.dataset.progress) || 0));
+      const pt = routeEl.getPointAtLength(total * progress);
+      truck.setAttribute('transform', `translate(${pt.x.toFixed(1)} ${pt.y.toFixed(1)})`);
+      truck.classList.add('is-live');
+    } catch (e) { /* 定位失败时保留发货仓处的默认位置 */ }
   }
   async function openOrderDetailModal(orderId) {
     const res = await api('/orders/' + encodeURIComponent(orderId));
@@ -1081,15 +1666,15 @@
           <div><span>当前状态</span><b>${orderStatusBadge(o)}</b></div>
           <div><span>支付状态</span><b>${esc(o.unpaid ? '待付款（未支付）' : (o.payStatus === 'refunded' ? '已退款' : (o.payStatus === 'paid' ? '已支付' : '—')))}${o.paidAt ? ' · ' + esc(fmtTime(o.paidAt)) : ''}</b></div>
           <div><span>预支付单号</span><b>${esc(o.prepayId || '—')}</b></div>
-          <div><span>物流单号</span><b>${o.trackingNo ? esc(o.trackingNo) + (o.shippingCarrier ? ' · ' + esc(o.shippingCarrier) : '') : '—'}</b></div>
         </div>
         <h3 class="adm-modal-h3">收货人信息</h3>
         <div class="adm-info-box">
           ${esc(addr.fName || '—')} · ${esc(addr.fPhone || '—')}<br>
           ${esc(addr.fCountry || '')} ${esc(addr.fState || '')} ${esc(addr.fCity || '')} ${esc(addr.fZip || '')}<br>
-          ${esc(addr.fAddr || '')}<br>
-          邮箱：${esc(addr.fEmail || o.email || '—')}
+          ${esc(addr.fAddr || '')}
         </div>
+        <h3 class="adm-modal-h3">物流信息</h3>
+        ${renderLogisticsHtml(o)}
         <h3 class="adm-modal-h3">全部商品清单</h3>
         <div class="adm-table-wrap">
           <table class="adm-table" style="min-width:460px">
@@ -1116,7 +1701,12 @@
           : '<p class="adm-muted-inline">暂无售后申请记录。</p>'}
       `,
       footHtml: `<button class="adm-btn primary" type="button" id="detailClose">关闭</button>`,
-      onMount() { $('detailClose').addEventListener('click', closeModal); }
+      onMount() {
+        $('detailClose').addEventListener('click', closeModal);
+        const cp = $('detailCopyTracking');
+        if (cp) cp.addEventListener('click', () => copyToClipboard(cp.dataset.copyText || '', '已复制物流单号 ' + (cp.dataset.copyText || '')));
+        initTransitMap();
+      }
     });
   }
   async function exportOrdersCsv() {
@@ -2031,6 +2621,13 @@
       }
     });
   });
+  /* 演示工具下拉：点击菜单项或页面其他位置 / 按 Esc 时收起 */
+  const admDemoMore = $('admDemoMore');
+  if (admDemoMore) {
+    $('admResetBtn').addEventListener('click', () => { admDemoMore.open = false; });
+    document.addEventListener('click', e => { if (admDemoMore.open && !admDemoMore.contains(e.target)) admDemoMore.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && admDemoMore.open) admDemoMore.open = false; });
+  }
   $('admResetBtn').addEventListener('click', () => {
     confirmModal({
       title: '重置业务数据',

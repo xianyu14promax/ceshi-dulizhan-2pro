@@ -20,15 +20,19 @@
     </nav>
 
     <div class="policy-content">
-      <section class="policy-sec" id="logistics">
+      <section class="policy-sec pf-reveal pf-soft" id="logistics">
         <h2>{{ t.policy_nav_logistics }}</h2>
         <p>{{ t.policy_logistics_p1_a }}<a href="{{ url_for('views.account') }}#orders">{{ t.policy_logistics_p1_link }}</a>{{ t.policy_logistics_p1_b }}</p>
         <div class="policy-table-wrap">
         <table class="policy-table">
           <thead><tr><th>{{ t.policy_th_method }}</th><th>{{ t.policy_th_time }}</th><th>{{ t.policy_th_shipping }}</th><th>{{ t.policy_th_duty }}</th></tr></thead>
-          <tbody>
+          <tbody id="shippingTableBody" data-ajax-endpoint="/api/shipping-methods">
+            {% for m in shipping_methods %}
+            <tr><td>{{ m.display_method }}</td><td>{{ m.display_eta }}</td><td>{{ m.display_fee }}</td><td>{{ m.display_duty }}</td></tr>
+            {% else %}
             <tr><td>{{ t.policy_shipping_direct }}</td><td>{{ t.policy_shipping_direct_time }}</td><td>{{ t.policy_shipping_direct_fee }}</td><td>{{ t.policy_shipping_direct_duty }}</td></tr>
             <tr><td>{{ t.policy_shipping_warehouse }}</td><td>{{ t.policy_shipping_warehouse_time }}</td><td>{{ t.policy_shipping_warehouse_fee }}</td><td>{{ t.policy_shipping_warehouse_duty }}</td></tr>
+            {% endfor %}
           </tbody>
         </table>
         </div>
@@ -38,7 +42,7 @@
         <p>{{ t.policy_receive_desc }}</p>
       </section>
 
-      <section class="policy-sec" id="returns">
+      <section class="policy-sec pf-reveal pf-soft" id="returns">
         <h2>{{ t.policy_nav_returns }}</h2>
         <p><strong>{{ t.policy_returns_30_title }}</strong>{{ t.policy_returns_30_desc }}</p>
         <p><strong>{{ t.policy_returns_2y_title }}</strong>{{ t.policy_returns_2y_desc }}</p>
@@ -51,7 +55,7 @@
         <p>{{ t.policy_returns_contact_a }}<a href="{{ url_for('views.policy') }}#support">{{ t.policy_nav_support }}</a>{{ t.policy_returns_contact_b }}</p>
       </section>
 
-      <section class="policy-sec" id="privacy">
+      <section class="policy-sec pf-reveal pf-soft" id="privacy">
         <h2>{{ t.policy_nav_privacy }}</h2>
         <p>{{ t.policy_privacy_intro }}</p>
         <h3>{{ t.policy_privacy_collect_title }}</h3>
@@ -68,7 +72,7 @@
         <p>{{ t.policy_privacy_rights_desc }}<a href="mailto:support@purrfeeder.com">support@purrfeeder.com</a>{{ t.policy_privacy_rights_end }}</p>
       </section>
 
-      <section class="policy-sec" id="cookies">
+      <section class="policy-sec pf-reveal pf-soft" id="cookies">
         <h2>{{ t.policy_nav_cookies }}</h2>
         <p>{{ t.policy_cookie_intro }}</p>
         <div class="policy-table-wrap">
@@ -84,7 +88,7 @@
         <button class="policy-btn" type="button" id="cookiePrefBtn">{{ t.policy_cookie_btn }}</button>
       </section>
 
-      <section class="policy-sec" id="support">
+      <section class="policy-sec pf-reveal pf-soft" id="support">
         <h2>{{ t.policy_nav_support }}</h2>
         <p>{{ t.policy_support_intro }}</p>
         <ul>
@@ -93,9 +97,10 @@
           <li><strong>{{ t.policy_support_hours_label }}</strong>{{ t.policy_support_hours_desc }}</li>
           <li><strong>{{ t.policy_support_self_label }}</strong><a href="{{ url_for('views.account') }}#orders">{{ t.account_nav_orders }}</a> · <a href="{{ url_for('views.account') }}#returns">{{ t.policy_support_self_returns }}</a></li>
         </ul>
+        <p><a class="policy-btn" href="{{ url_for('views.support') }}">{{ t.policy_support_more }}</a></p>
       </section>
 
-      <section class="policy-sec" id="terms">
+      <section class="policy-sec pf-reveal pf-soft" id="terms">
         <h2>{{ t.policy_nav_terms }}</h2>
         <p>{{ t.policy_terms_intro }}</p>
         <h3>{{ t.policy_terms_price_title }}</h3>
@@ -111,4 +116,7 @@
     </div>
   </div>
 </main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/page-policy.js', v=static_v('js/page-policy.js')) }}"></script>
 {% endblock %}

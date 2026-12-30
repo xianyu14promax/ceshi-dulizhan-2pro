@@ -332,6 +332,48 @@ def hot_reviews(conn, limit: int = 6, lang: str = "zh") -> list[dict]:
     return out
 
 
+def list_faqs(conn, category: str = "all", lang: str = "zh") -> list[dict]:
+    """客服中心常见问题（faqs 表）。category 为 all 或 orders/shipping/returns/product。"""
+    rows = conn.execute(
+        "SELECT * FROM faqs WHERE enabled = 1 ORDER BY sort_order ASC, id ASC"
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        if lang == "en":
+            d["display_question"] = (d.get("question_en") or "").strip() or d["question"]
+            d["display_answer"] = (d.get("answer_en") or "").strip() or d["answer"]
+        else:
+            d["display_question"] = d["question"]
+            d["display_answer"] = d["answer"]
+        out.append(d)
+    if category and category != "all":
+        out = [d for d in out if d.get("category") == category]
+    return out
+
+
+def list_shipping_methods(conn, lang: str = "zh") -> list[dict]:
+    """配送方式与时效（shipping_methods 表），供政策页物流表异步加载。"""
+    rows = conn.execute(
+        "SELECT * FROM shipping_methods WHERE enabled = 1 ORDER BY sort_order ASC, id ASC"
+    ).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        if lang == "en":
+            d["display_method"] = (d.get("method_en") or "").strip() or d["method"]
+            d["display_eta"] = (d.get("eta_en") or "").strip() or d["eta"]
+            d["display_fee"] = (d.get("fee_en") or "").strip() or d["fee"]
+            d["display_duty"] = (d.get("duty_en") or "").strip() or d["duty"]
+        else:
+            d["display_method"] = d["method"]
+            d["display_eta"] = d["eta"]
+            d["display_fee"] = d["fee"]
+            d["display_duty"] = d["duty"]
+        out.append(d)
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Cart
 # ---------------------------------------------------------------------------
@@ -340,7 +382,7 @@ def _empty_cart() -> dict:
     return {
         "items": [], "count": 0, "item_count": 0,
         "subtotal": 0.0, "discount": 0.0, "total": 0.0,
-        "coupon": None, "coupon_code": "",
+        "coupon": None, "coupon_code": "", "has_off_shelf": False,
     }
 
 
@@ -402,7 +444,7 @@ def cart_summary(conn) -> dict:
         return _empty_cart()
     rows = conn.execute(
         """SELECT ci.id, ci.product_id, ci.variant, ci.qty,
-                  p.name, p.name_en, p.img, p.price, p.category,
+                  p.name, p.name_en, p.img, p.price, p.category, p.on_shelf,
                   COALESCE(pv.stock, p.stock) AS stock
            FROM cart_items ci
            JOIN products p ON p.id = ci.product_id
@@ -433,6 +475,7 @@ def cart_summary(conn) -> dict:
             "img": r["img"],
             "img_url": img_url(r["img"]),
             "stock": r["stock"],
+            "on_shelf": int(r["on_shelf"] or 0) == 1,
         })
     subtotal = money(subtotal)
     coupon = _coupon_row(conn, cart["coupon_code"])
@@ -446,6 +489,7 @@ def cart_summary(conn) -> dict:
         "total": money(subtotal - discount),
         "coupon": {"code": coupon["code"], "label": coupon["label"]} if coupon and discount > 0 else None,
         "coupon_code": cart["coupon_code"] if coupon else "",
+        "has_off_shelf": any(not it["on_shelf"] for it in items),
     }
 
 
@@ -508,7 +552,7 @@ def update_cart_item(conn, item_id: int, qty) -> dict:
     if cart is None:
         raise ValueError("购物车为空")
     item = conn.execute(
-        """SELECT ci.*, COALESCE(pv.stock, p.stock) AS stock
+        """SELECT ci.*, p.on_shelf, COALESCE(pv.stock, p.stock) AS stock
            FROM cart_items ci
            JOIN products p ON p.id = ci.product_id
            LEFT JOIN product_variants pv
@@ -518,6 +562,8 @@ def update_cart_item(conn, item_id: int, qty) -> dict:
     ).fetchone()
     if not item:
         raise ValueError("购物车商品不存在")
+    if not int(item["on_shelf"] or 0):
+        raise ValueError("该商品已下架，请从购物车移除")
     try:
         qty = int(qty)
     except (TypeError, ValueError):

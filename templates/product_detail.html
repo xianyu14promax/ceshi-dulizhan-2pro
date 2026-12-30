@@ -8,14 +8,14 @@
       data-default-color="{{ default_variant.color if default_variant else '' }}"
       data-default-size="{{ default_variant.size if default_variant else '' }}"
       data-default-color-display="{{ color_display.get(default_variant.color, default_variant.color) if default_variant else '' }}">
-  <div class="breadcrumb">
+  <div class="breadcrumb pf-load-up">
     <a href="{{ url_for('views.home') }}">{{ t.nav_home }}</a><span class="sep">/</span>
     <a href="{{ url_for('views.products', cat=product.category) }}">{{ t.detail_breadcrumb }}</a><span class="sep">/</span>{{ product.display_name }}
   </div>
 
   <div class="detail-grid">
     <div class="col-left">
-      <div class="gallery" id="gallery">
+      <div class="gallery pf-load-zoom" id="gallery" style="--d: 60ms">
         <img id="heroImg" src="{{ gallery[0].img_url if gallery else product.img_url }}" alt="{{ product.display_name }}">
         {% if product.id == 1 %}
         <button class="gallery-video-cta" id="galleryVideoCta" type="button" hidden>{{ t.detail_play_kibble }}</button>
@@ -36,7 +36,7 @@
       </div>
 
       {% if product.id == 1 %}
-      <div class="card demo-card" id="kibbleDemoCard">
+      <div class="card demo-card pf-reveal pf-soft" id="kibbleDemoCard">
         <h3>{{ t.detail_kibble_title }}</h3>
         <div class="demo-row">
           <div class="media-stage" id="kibbleStage">
@@ -63,7 +63,7 @@
         </div>
       </div>
 
-      <div class="card clean-card" id="cleanDemoCard">
+      <div class="card clean-card pf-reveal pf-soft" id="cleanDemoCard">
         <h3>{{ t.detail_clean_title }}</h3>
         <div class="clean-row">
           <div class="media-stage clean-demo-stage" id="cleanStage">
@@ -85,7 +85,7 @@
       </div>
       {% endif %}
 
-      <div class="card">
+      <div class="card pf-reveal pf-soft">
         <h3>{{ t.detail_specs }}</h3>
         <dl class="spec-grid">
           {% for label, value in spec_items %}
@@ -95,7 +95,7 @@
       </div>
 
       {% if product.id == 1 and addons %}
-      <div class="addons-block">
+      <div class="addons-block pf-reveal pf-soft">
         <h3>{{ t.detail_addons }}</h3>
         <div class="addons">
           {% for a in addons %}
@@ -110,7 +110,7 @@
     </div>
 
     <div class="col-right">
-      <div class="card buy-card" id="buyCard"
+      <div class="card buy-card pf-load-right" id="buyCard" style="--d: 120ms"
            data-default-color="{{ default_variant.color if default_variant else '' }}"
            data-default-size="{{ default_variant.size if default_variant else '' }}">
         <h1>{{ product.display_name }}</h1>
@@ -150,7 +150,7 @@
       </div>
 
       <div class="right-grid">
-        <div class="card">
+        <div class="card pf-reveal pf-soft">
           <h3>{{ t.detail_selling_title }}</h3>
           <div class="mini-tiles">
             <div class="mini">
@@ -189,7 +189,7 @@
         </div>
 
         {% if product.id == 1 %}
-        <div class="card privacy-card" id="privacyCard">
+        <div class="card privacy-card pf-reveal pf-soft" id="privacyCard">
           <h3>{{ t.detail_privacy_title }}</h3>
           <div class="privacy-panel">
             <div class="privacy-copy">
@@ -211,7 +211,7 @@
           </div>
         </div>
 
-        <div class="card" style="grid-column: 1 / -1">
+        <div class="card pf-reveal pf-soft" style="grid-column: 1 / -1">
           <h3>{{ t.detail_app_title }}</h3>
           <div class="app-demo" id="appDemo">
             <img class="app-shot" src="{{ url_for('static', filename='images/app-all.png') }}" alt="{{ t.detail_app_alt }}" loading="lazy">
@@ -224,74 +224,196 @@
         </div>
         {% endif %}
 
-        <div class="card review-card" id="reviewCard">
-          <div class="review-head">
-            <h3>{{ t.detail_reviews_title }}</h3>
-            <div class="review-stars" aria-label="{{ t.rating_prefix }}{{ product.rating }}{{ t.rating_suffix }}">
-              {% for i in range(1, 6) %}{% set frac = [[product.rating - (i - 1), 0]|max, 1]|min %}<span class="star-part" style="--fill: {{ '%.1f'|format(frac * 100) }}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg><span class="star-part-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg></span></span>{% endfor %}
-              <b>{{ '%.1f'|format(product.rating) }} / 5</b>
-            </div>
-          </div>
-          <div class="review-list" id="reviewList">
-            {% for rv in product.reviews %}
-            <article class="review-item" data-review-id="{{ rv.id }}">
-              <div class="review-item-top">
-                <strong class="review-item-author">{{ rv.display_author }}</strong>
-                <span class="review-item-stars" aria-label="{{ t.rating_prefix }}{{ rv.rating }}{{ t.rating_suffix }}">
-                  {% for i in range(1, 6) %}<svg class="{{ 'on' if rv.rating >= i else '' }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
-                </span>
-              </div>
-              <p class="review-item-text">{{ rv.display_text }}</p>
-              <div class="review-item-meta">{{ rv.display_location }}{% if rv.display_variant_label %} · {{ rv.display_variant_label }}{% endif %} · {{ rv.created_at }}</div>
-            </article>
-            {% else %}
-            <p class="review-empty" id="reviewEmpty">{{ t.detail_reviews_empty }}</p>
-            {% endfor %}
-          </div>
-          <div class="review-write">
-            <h4>{{ t.detail_review_write }}</h4>
-            <div class="review-star-pick" id="reviewStarPick" role="radiogroup" aria-label="{{ t.detail_review_pick_aria }}">
-              {% for i in range(1, 6) %}<button type="button" class="star-pick{{ ' active' if i == 5 else '' }}" data-star="{{ i }}" role="radio" aria-checked="{{ 'true' if i == 5 else 'false' }}" aria-label="{{ i }}{{ t.review_star_suffix }}">★</button>{% endfor %}
-              <span class="star-pick-label" id="reviewStarLabel">5{{ t.review_star_suffix }}</span>
-            </div>
-            <textarea id="reviewText" rows="3" maxlength="1000" placeholder="{{ t.detail_review_text_placeholder }}"></textarea>
-            <div class="review-write-row">
-              <span class="review-write-msg" id="reviewMsg" role="status" aria-live="polite"></span>
-              <button type="button" class="review-submit" id="reviewSubmit">{{ t.detail_review_submit }}</button>
-            </div>
-            {% if not current_user %}
-            <p class="review-login-hint">{{ t.detail_review_login_prefix }}<a href="/login?next=/products/{{ product.id }}">{{ t.detail_review_login_link }}</a></p>
-            {% endif %}
-          </div>
-        </div>
-
-        <div class="card faq-list">
-          <h3>{{ t.detail_faq_title }}</h3>
-          {% if product.id == 1 %}
-          <p><q>{{ t.detail_faq_q1 }}</q> {{ t.detail_faq_a1 }}</p>
-          <p><q>{{ t.detail_faq_q2 }}</q> {{ t.detail_faq_a2 }}</p>
-          <p><q>{{ t.detail_faq_q3 }}</q> {{ t.detail_faq_a3 }}</p>
-          {% else %}
-          <p><q>{{ t.detail_faq_q4 }}</q> {{ t.detail_faq_a4 }}</p>
-          <p><q>{{ t.detail_faq_q5 }}</q> {{ t.detail_faq_a5 }}</p>
-          {% endif %}
-        </div>
-
-        <div class="card ship-card">
-          <h3>{{ t.detail_ship_title }}</h3>
-          <p><b>{{ t.detail_ship_logistics_label }}</b>{{ t.detail_ship_logistics }}</p>
-          <p><b>{{ t.detail_ship_returns_label }}</b>{{ t.detail_ship_returns }}<a href="{{ url_for('views.policy') }}#returns">{{ t.detail_ship_policy }}</a></p>
-        </div>
       </div>
     </div>
   </div>
 
+  <section class="detail-extra" aria-label="{{ t.detail_reviews_title }}">
+    <div class="card review-card pf-reveal pf-soft" id="reviewCard">
+      <div class="review-head">
+        <h3>{{ t.detail_reviews_title }}</h3>
+        <div class="review-stars" aria-label="{{ t.rating_prefix }}{{ product.rating }}{{ t.rating_suffix }}">
+          {% for i in range(1, 6) %}{% set frac = [[product.rating - (i - 1), 0]|max, 1]|min %}<span class="star-part" style="--fill: {{ '%.1f'|format(frac * 100) }}%"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg><span class="star-part-on" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg></span></span>{% endfor %}
+          <b>{{ '%.1f'|format(product.rating) }} / 5</b>
+        </div>
+      </div>
+      <div class="review-list" id="reviewList">
+        {% for rv in product.reviews %}
+        <article class="review-item" data-review-id="{{ rv.id }}">
+          <div class="review-item-top">
+            <strong class="review-item-author">{{ rv.display_author }}</strong>
+            <span class="review-item-stars" aria-label="{{ t.rating_prefix }}{{ rv.rating }}{{ t.rating_suffix }}">
+              {% for i in range(1, 6) %}<svg class="{{ 'on' if rv.rating >= i else '' }}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.9L12 17.8 5.8 21l1.2-6.9-5-4.9 6.9-1L12 2z"/></svg>{% endfor %}
+            </span>
+          </div>
+          <p class="review-item-text">{{ rv.display_text }}</p>
+          <div class="review-item-meta">{{ rv.display_location }}{% if rv.display_variant_label %} · {{ rv.display_variant_label }}{% endif %} · {{ rv.created_at }}</div>
+        </article>
+        {% else %}
+        <p class="review-empty" id="reviewEmpty">{{ t.detail_reviews_empty }}</p>
+        {% endfor %}
+      </div>
+      {% if off_shelf %}
+      <div class="review-write">
+        <h4>{{ t.detail_review_write }}</h4>
+        <p class="review-login-hint">{{ t.detail_status_off }}</p>
+      </div>
+      {% else %}
+      <div class="review-write">
+        <h4>{{ t.detail_review_write }}</h4>
+        <div class="review-star-pick" id="reviewStarPick" role="radiogroup" aria-label="{{ t.detail_review_pick_aria }}">
+          {% for i in range(1, 6) %}<button type="button" class="star-pick{{ ' active' if i == 5 else '' }}" data-star="{{ i }}" role="radio" aria-checked="{{ 'true' if i == 5 else 'false' }}" aria-label="{{ i }}{{ t.review_star_suffix }}">★</button>{% endfor %}
+          <span class="star-pick-label" id="reviewStarLabel">5{{ t.review_star_suffix }}</span>
+        </div>
+        <textarea id="reviewText" rows="3" maxlength="1000" placeholder="{{ t.detail_review_text_placeholder }}"></textarea>
+        <div class="review-write-row">
+          <span class="review-write-msg" id="reviewMsg" role="status" aria-live="polite"></span>
+          <button type="button" class="review-submit" id="reviewSubmit">{{ t.detail_review_submit }}</button>
+        </div>
+        {% if not current_user %}
+        <p class="review-login-hint">{{ t.detail_review_login_prefix }}<a href="/login?next=/products/{{ product.id }}">{{ t.detail_review_login_link }}</a></p>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="detail-extra-side">
+      <div class="card faq-list pf-reveal pf-soft">
+        <h3>{{ t.detail_faq_title }}</h3>
+        {% if product.id == 1 %}
+        <p><q>{{ t.detail_faq_q1 }}</q> {{ t.detail_faq_a1 }}</p>
+        <p><q>{{ t.detail_faq_q2 }}</q> {{ t.detail_faq_a2 }}</p>
+        <p><q>{{ t.detail_faq_q3 }}</q> {{ t.detail_faq_a3 }}</p>
+        {% else %}
+        <p><q>{{ t.detail_faq_q4 }}</q> {{ t.detail_faq_a4 }}</p>
+        <p><q>{{ t.detail_faq_q5 }}</q> {{ t.detail_faq_a5 }}</p>
+        {% endif %}
+      </div>
+
+      <div class="card ship-card pf-reveal pf-soft">
+        <h3>{{ t.detail_ship_title }}</h3>
+        <p><b>{{ t.detail_ship_logistics_label }}</b>{{ t.detail_ship_logistics }}</p>
+        <p><b>{{ t.detail_ship_returns_label }}</b>{{ t.detail_ship_returns }}<a href="{{ url_for('views.policy') }}#returns">{{ t.detail_ship_policy }}</a></p>
+      </div>
+    </div>
+  </section>
+
+  {% if story %}
+  {% set st = story %}
+  <section class="story" id="detailStory">
+    <div class="story-hero pf-reveal{{ '' if st.hero_img else ' story-hero-solo' }}">
+      <div class="story-hero-copy">
+        <p class="story-eyebrow"><i aria-hidden="true"></i>{{ st.eyebrow }}</p>
+        <h2 class="story-tagline">{{ st.tagline }}</h2>
+        <p class="story-summary">{{ st.summary }}</p>
+        <ul class="story-stats">
+          {% for value, label in st.stats %}
+          <li><b>{{ value }}</b><span>{{ label }}</span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% if st.hero_img %}
+      <figure class="story-hero-media">
+        <span class="story-hero-ring" aria-hidden="true"></span>
+        <img class="story-hero-img" src="{{ url_for('static', filename=st.hero_img) }}" alt="{{ st.alts.scene }}" loading="lazy">
+      </figure>
+      {% endif %}
+    </div>
+
+    <div class="story-block">
+      <h3 class="story-h3">{{ t.story_highlights_title }}</h3>
+      <div class="story-highlights pf-stagger-reveal">
+        {% for h in st.highlights %}
+        <article class="story-hl pf-reveal">
+          <span class="story-hl-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ story_icons.get(h.icon, story_icons['sparkle'])|safe }}</svg></span>
+          <h4>{{ h.title }}</h4>
+          <p>{{ h.desc }}</p>
+        </article>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if st.showcase %}
+    <div class="story-showcase">
+      {% for sc in st.showcase %}
+      <article class="story-feature{{ ' story-feature-reverse' if loop.last else '' }}">
+        <figure class="story-feature-media pf-reveal">
+          <img src="{{ url_for('static', filename=sc.img) }}" alt="{{ sc.alt }}" loading="lazy">
+          <span class="story-feature-num" aria-hidden="true">{{ '%02d'|format(loop.index) }}</span>
+        </figure>
+        <div class="story-feature-copy pf-reveal">
+          <span class="story-feature-kicker">{{ sc.tag }}</span>
+          <h3>{{ sc.title }}</h3>
+          <p>{{ sc.desc }}</p>
+          <ul class="story-ticks">
+            {% for b in sc.bullets %}
+            <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>{{ b }}</span></li>
+            {% endfor %}
+          </ul>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="story-info">
+      {% if st.box or st.scene_tags %}
+      <div class="story-panel pf-reveal">
+        {% if st.box %}
+        <h3 class="story-h3">{{ t.story_box_title }}</h3>
+        <ul class="story-box-list">
+          {% for item in st.box %}
+          <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg><span>{{ item }}</span></li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% if st.scene_tags %}
+        <div class="story-scene">
+          <h4>{{ t.story_scene_title }}</h4>
+          <div class="story-tags">
+            {% for tag in st.scene_tags %}<span class="story-chip">{{ tag }}</span>{% endfor %}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+      <div class="story-panel story-panel-promise pf-reveal">
+        <h3 class="story-h3">{{ t.story_promise_title }}</h3>
+        <ul class="story-promise-list">
+          {% for p in [
+            (story_icons.get('heart'), t.story_promise_1_t, t.story_promise_1_d),
+            (story_icons.get('shield'), t.story_promise_2_t, t.story_promise_2_d),
+            (story_icons.get('truck'), t.story_promise_3_t, t.story_promise_3_d),
+            (story_icons.get('lock'), t.story_promise_4_t, t.story_promise_4_d),
+          ] %}
+          <li>
+            <span class="story-promise-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ p[0]|safe }}</svg></span>
+            <div><b>{{ p[1] }}</b><p>{{ p[2] }}</p></div>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+
+    <div class="story-faq pf-reveal">
+      <h3 class="story-h3">{{ t.story_faq_title }}</h3>
+      <div class="story-faq-list">
+        {% for f in st.faq %}
+        <details class="story-faq-item">
+          <summary>{{ f.q }}</summary>
+          <p>{{ f.a }}</p>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+  {% endif %}
+
   {% if product.related %}
   <section class="related-section" aria-label="{{ t.detail_related }}">
-    <h2 class="section-title">{{ t.detail_related }}</h2>
-    <div class="product-grid related-grid">
+    <h2 class="section-title pf-reveal">{{ t.detail_related }}</h2>
+    <div class="product-grid related-grid pf-stagger-reveal">
       {% for r in product.related %}
-      <article class="card">
+      <article class="card pf-reveal">
         <a class="card-img" href="{{ r.url }}"><img src="{{ r.img_url }}" alt="{{ r.display_name }}" loading="lazy"></a>
         <a class="card-title" href="{{ r.url }}">{{ r.display_name }}</a>
         <div class="card-price">${{ '%.2f'|format(r.price) }}</div>
@@ -303,5 +425,5 @@
 </main>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/page-product-detail.js') }}"></script>
+<script src="{{ url_for('static', filename='js/page-product-detail.js', v=static_v('js/page-product-detail.js')) }}"></script>
 {% endblock %}

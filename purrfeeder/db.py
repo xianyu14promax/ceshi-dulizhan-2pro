@@ -119,6 +119,33 @@ MIGRATIONS = [
     "ALTER TABLE reviews ADD COLUMN IF NOT EXISTS location_en TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE banners ADD COLUMN IF NOT EXISTS title_en TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE banners ADD COLUMN IF NOT EXISTS subtitle_en TEXT NOT NULL DEFAULT ''",
+    # 第五步（电子商务网站建设实训）：站点内容表，前台通过 AJAX/JSON 接口动态加载
+    """CREATE TABLE IF NOT EXISTS faqs (
+        id SERIAL PRIMARY KEY,
+        category TEXT NOT NULL,
+        question TEXT NOT NULL,
+        question_en TEXT NOT NULL DEFAULT '',
+        answer TEXT NOT NULL,
+        answer_en TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        updated_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )""",
+    """CREATE TABLE IF NOT EXISTS shipping_methods (
+        id SERIAL PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        method TEXT NOT NULL,
+        method_en TEXT NOT NULL DEFAULT '',
+        eta TEXT NOT NULL,
+        eta_en TEXT NOT NULL DEFAULT '',
+        fee TEXT NOT NULL,
+        fee_en TEXT NOT NULL DEFAULT '',
+        duty TEXT NOT NULL,
+        duty_en TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        enabled INTEGER NOT NULL DEFAULT 1
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs(category, sort_order)",
 ]
 
 DEFAULT_BANNER = {
@@ -151,24 +178,44 @@ def ensure_default_banner(db: PgConnection) -> int:
     return 1
 
 
-def ensure_demo_multi_images(db: PgConnection) -> int:
-    """第二步：迁移旧库时给只有 1 张图的商品补 2 张演示多图（幂等、不重复插入）。"""
-    added = 0
+def ensure_product_gallery(db: PgConnection) -> int:
+    """商品多图迁移（幂等）：清掉误塞给 2–29 号的旗舰款占位图，改为每款各自的 2 张 story 配图。
+
+    - 只删除程序自动插入的 images/detail-cutaway.png、images/detail-demo.png（商品 1 除外），
+      管理员在后台自定义的图片不动。
+    - 仅当商品除主图外没有其它图（剩余 0 或 1 行）且还没有 story 图时才补 2 张，
+      避免覆盖后台已经编辑过的多图。
+    """
+    from .product_story import STORY_IMAGES
+
+    changed = 0
     cur = db.execute(
-        """INSERT INTO product_images(product_id, url, alt, sort_order)
-           SELECT p.id, 'images/detail-cutaway.png', p.name || ' 结构细节图', 2
-           FROM products p
-           WHERE (SELECT COUNT(*) FROM product_images pi WHERE pi.product_id = p.id) < 2"""
+        """DELETE FROM product_images
+           WHERE product_id <> 1 AND url IN ('images/detail-cutaway.png', 'images/detail-demo.png')"""
     )
-    added += cur.rowcount or 0
-    cur = db.execute(
-        """INSERT INTO product_images(product_id, url, alt, sort_order)
-           SELECT p.id, 'images/detail-demo.png', p.name || ' 功能演示图', 3
-           FROM products p
-           WHERE (SELECT COUNT(*) FROM product_images pi WHERE pi.product_id = p.id) < 3"""
-    )
-    added += cur.rowcount or 0
-    return added
+    changed += cur.rowcount or 0
+    for pid, images in STORY_IMAGES.items():
+        if pid == 1:
+            continue  # 旗舰款保留原有 3 张演示图（其中最后一张是视频入口）
+        rows = db.execute(
+            "SELECT url FROM product_images WHERE product_id = ?", (pid,)
+        ).fetchall()
+        urls = {r["url"] for r in rows}
+        if urls & {im["url"] for im in images}:
+            continue
+        if len(rows) > 1:
+            continue  # 后台自定义过多图，尊重现有配置
+        for offset, im in enumerate(images):
+            db.execute(
+                "INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, ?)",
+                (pid, im["url"], im["alt_zh"], 2 + offset),
+            )
+            changed += 1
+    return changed
+
+
+# 旧函数名保留为别名，避免外部历史引用报错
+ensure_demo_multi_images = ensure_product_gallery
 
 
 def ensure_migrations(db: PgConnection | None = None) -> None:
@@ -179,7 +226,10 @@ def ensure_migrations(db: PgConnection | None = None) -> None:
         db.execute(stmt)
     ensure_default_banner(db)
     if db.execute("SELECT COUNT(*) AS n FROM products").fetchone()["n"]:
-        ensure_demo_multi_images(db)
+        ensure_product_gallery(db)
+    from .seed_data import ensure_site_content
+
+    ensure_site_content(db)
     db.commit()
 
 
@@ -197,7 +247,7 @@ def init_db(db: PgConnection | None = None) -> None:
 
     seed_database(db)
     ensure_default_banner(db)
-    ensure_demo_multi_images(db)
+    ensure_product_gallery(db)
     backfill_i18n_columns(db)
     db.commit()
 

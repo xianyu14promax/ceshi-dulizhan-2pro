@@ -3,21 +3,22 @@
 <main class="container" id="cartPage">
   <div class="checkout-grid">
     <section>
-      <h1 class="section-title">{{ t.cart_title }}<span id="cartTitleCount">{{ cart.count }}</span>{{ t.cart_title_suffix }}</h1>
-      <div class="cart-list" id="cartList" data-initial-cart='{{ cart|tojson }}'>
+      <h1 class="section-title pf-load-up">{{ t.cart_title }}<span id="cartTitleCount">{{ cart.count }}</span>{{ t.cart_title_suffix }}</h1>
+      <div class="cart-list pf-stagger-reveal" id="cartList" data-initial-cart='{{ cart|tojson }}'>
         {% if cart['items'] %}
           {% for it in cart['items'] %}
-          <article class="cart-item" data-item-id="{{ it.id }}">
+          {% set item_off = not it.on_shelf %}
+          <article class="cart-item pf-reveal{{ ' is-off-shelf' if item_off else '' }}" data-item-id="{{ it.id }}">
             <img class="thumb" src="{{ it.img_url }}" alt="{{ it.display_name }}">
             <div class="item-info">
-              <div class="item-name">{{ it.display_name }}</div>
+              <div class="item-name">{{ it.display_name }}{% if item_off %} <span class="pill" style="background:#6B7280;color:#fff">{{ t.off_shelf }}</span>{% endif %}</div>
               <div class="item-variant">{{ it.display_variant or t.default_variant }}</div>
               <div class="item-price-row">
                 <span class="item-price">${{ '%.2f'|format(it.line_total) }}</span>
                 <div class="qty">
-                  <input type="number" min="1" max="99" value="{{ it.qty }}" aria-label="{{ t.qty_label }}" data-act="qty">
-                  <button class="qty-btn" type="button" data-act="inc" aria-label="{{ t.inc_qty }}">+</button>
-                  <button class="qty-btn" type="button" data-act="dec" aria-label="{{ t.dec_qty }}">−</button>
+                  <input type="number" min="1" max="99" value="{{ it.qty }}" aria-label="{{ t.qty_label }}" data-act="qty"{% if item_off %} disabled{% endif %}>
+                  <button class="qty-btn" type="button" data-act="inc" aria-label="{{ t.inc_qty }}"{% if item_off %} disabled{% endif %}>+</button>
+                  <button class="qty-btn" type="button" data-act="dec" aria-label="{{ t.dec_qty }}"{% if item_off %} disabled{% endif %}>−</button>
                 </div>
               </div>
             </div>
@@ -27,7 +28,7 @@
           </article>
           {% endfor %}
         {% else %}
-          <div class="cart-empty">
+          <div class="cart-empty pf-reveal">
             <b>{{ t.cart_empty_title }}</b>
             <p>{{ t.cart_empty_desc }}</p>
             <a class="btn-primary" href="{{ url_for('views.products') }}">{{ t.cart_shop }}</a>
@@ -36,10 +37,10 @@
       </div>
 
       <div class="upsell-block">
-        <h3>{{ t.cart_upsell_title }}</h3>
-        <div class="upsell-grid">
+        <h3 class="pf-reveal">{{ t.cart_upsell_title }}</h3>
+        <div class="upsell-grid pf-stagger-reveal">
           {% for p in upsell_products %}
-          <div class="upsell-card">
+          <div class="upsell-card pf-reveal">
             <img src="{{ p.img_url }}" alt="{{ p.display_name }}" loading="lazy">
             <div><b>{{ p.display_name }}</b><span class="upsell-price">${{ '%.2f'|format(p.price) }}</span><small>{{ p.display_tag or t.cart_upsell_tag }}</small></div>
             <button class="upsell-add" type="button" data-product-id="{{ p.id }}" data-name="{{ p.name }}" data-display-name="{{ p.display_name }}" data-variant="加价购"{% if (p.stock|int) <= 0 %} disabled aria-disabled="true"{% endif %}>{{ t.sold_out if (p.stock|int) <= 0 else t.cart_upsell_add }}</button>
@@ -48,7 +49,7 @@
         </div>
       </div>
 
-      <div class="block">
+      <div class="block pf-reveal pf-soft">
         <h2 class="section-title">{{ t.cart_addr_title }}</h2>
         <div class="addr-grid">
           <div class="field">
@@ -91,7 +92,7 @@
         <div class="form-msg" id="cartMsg" role="status" aria-live="polite"></div>
       </div>
 
-      <div class="block">
+      <div class="block pf-reveal pf-soft">
         <h2 class="section-title">{{ t.cart_pay_title }}</h2>
         {% set selected_pay = pay_pref if pay_pref in ['wechat', 'alipay', 'paypal'] else 'wechat' %}
         <div class="pay-grid" id="payGrid" role="radiogroup" aria-label="{{ t.pay_grid_aria }}">
@@ -121,7 +122,7 @@
       </div>
     </section>
 
-    <aside>
+    <aside class="pf-reveal pf-soft">
       <h2 class="section-title">{{ t.cart_summary_title }}</h2>
       <div class="panel">
         <div class="panel-count"><span id="itemCount">{{ cart.count }}</span>{{ t.cart_items_unit }}</div>
@@ -135,10 +136,11 @@
         <div class="coupon-wrap">
           <input id="couponInput" type="text" placeholder="{{ t.cart_coupon_placeholder }}" aria-label="{{ t.cart_coupon_aria }}" value="{{ cart.coupon_code }}">
         </div>
-        <div class="coupon-hint" id="couponHint">{{ (t.coupon_applied_prefix ~ cart.coupon.label) if cart.coupon else t.coupon_hint_default }}</div>
+        <div class="coupon-hint" id="couponHint">{% if cart.coupon %}{{ t.coupon_applied_prefix ~ cart.coupon.label }}{% elif promo_codes %}{{ t.js_coupon_available_prefix }}{{ promo_codes|join(', ' if lang == 'en' else '、') }}{% endif %}</div>
 
         <div class="total-row"><dt>{{ t.cart_total }}</dt><dd id="totalVal">${{ '%.2f'|format(cart.total) }}</dd></div>
-        <button class="checkout-btn" id="checkoutBtn" type="button">{{ t.checkout }}</button>
+        <button class="checkout-btn" id="checkoutBtn" type="button"{% if not cart['items'] or cart.get('has_off_shelf') %} disabled{% endif %}>{{ t.checkout }}</button>
+        <div class="coupon-hint err" id="cartOffShelfHint"{% if not cart.get('has_off_shelf') %} hidden{% endif %}>{{ t.cart_off_shelf_hint }}</div>
       </div>
 
       <div class="block">
@@ -176,5 +178,5 @@
 </div>
 {% endblock %}
 {% block scripts %}
-<script src="{{ url_for('static', filename='js/page-cart.js') }}"></script>
+<script src="{{ url_for('static', filename='js/page-cart.js', v=static_v('js/page-cart.js')) }}"></script>
 {% endblock %}

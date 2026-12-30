@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PurrFeeder · 全球数据大屏</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_screen.css') }}">
+</head>
+<body class="scr"
+      data-world-url="{{ url_for('static', filename='vendor/echarts/world.json') }}"
+      data-api-url="{{ url_for('admin_api.admin_screen') }}"
+      data-admin-url="{{ url_for('views.admin_page') }}">
+
+<!-- ===================== 顶栏 ===================== -->
+<header class="scr-head">
+  <div class="scr-brand">
+    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="PurrFeeder" onerror="this.style.display='none'">
+    <div class="scr-brand-t"><b>PurrFeeder</b><span>GLOBAL OPERATIONS</span></div>
+  </div>
+  <div class="scr-title">
+    <h1>全球运营数据大屏</h1>
+    <p>PURRFEEDER · WORLDWIDE SALES &amp; FULFILLMENT COMMAND CENTER</p>
+  </div>
+  <div class="scr-head-r">
+    <span class="scr-live" id="scrLive"><i></i><em>LIVE</em></span>
+    <div class="scr-clock">
+      <b id="scrClock">--:--:--</b>
+      <span id="scrDate">----</span>
+    </div>
+    <button class="scr-hbtn" type="button" id="scrFull" title="切换全屏（浏览器全屏 API）">全屏</button>
+    <a class="scr-hbtn" href="{{ url_for('views.admin_page') }}" title="返回商家后台">返回后台</a>
+  </div>
+</header>
+
+<!-- ===================== KPI 条 ===================== -->
+<section class="scr-kpis" id="scrKpis" aria-label="全球核心指标">
+  <div class="kpi" style="--c:#3fe0b0">
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M17 6.5c0-2-2.2-3.2-5-3.2s-5 1.3-5 3.4 2 3 5 3.6 5 1.4 5 3.6-2.2 3.4-5 3.4-5-1.3-5-3.3"/></svg></span>
+    <div class="kpi-t"><em>全球销售额</em><b id="kpiRevenue">$0.00</b><i>GLOBAL REVENUE</i></div>
+  </div>
+  <div class="kpi" style="--c:#63b8ff">
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+    <div class="kpi-t"><em>全球订单数</em><b id="kpiOrders">0</b><i>ORDERS</i></div>
+  </div>
+  <div class="kpi" style="--c:#ffd479">
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.2"/><path d="M2.8 12h18.4M12 2.8c2.6 2.6 3.9 5.8 3.9 9.2s-1.3 6.6-3.9 9.2c-2.6-2.6-3.9-5.8-3.9-9.2S9.4 5.4 12 2.8Z"/></svg></span>
+    <div class="kpi-t"><em>覆盖国家 / 地区</em><b id="kpiCountries">0</b><i>COUNTRIES &amp; REGIONS</i></div>
+  </div>
+  <div class="kpi" style="--c:#b798ff">
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5-9 4.5-9-4.5Z"/><path d="M3 7.5v9L12 21l9-4.5v-9"/><path d="M12 12v9"/></svg></span>
+    <div class="kpi-t"><em>售出件数</em><b id="kpiUnits">0</b><i>UNITS SOLD</i></div>
+  </div>
+  <div class="kpi" style="--c:#ff8a73">
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/></svg></span>
+    <div class="kpi-t"><em>客单价</em><b id="kpiAov">$0.00</b><i>AVG ORDER VALUE</i></div>
+  </div>
+  <div class="kpi" style="--c:#5ee6d0">
+    <span class="kpi-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7z"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17.5" cy="18.5" r="1.8"/></svg></span>
+    <div class="kpi-t"><em>待发货订单</em><b id="kpiPending">0</b><i id="kpiPendingSub">PENDING SHIPMENT · 待审核售后 0</i></div>
+  </div>
+</section>
+
+<!-- ===================== 主网格 ===================== -->
+<main class="scr-grid">
+  <!-- 左列 -->
+  <div class="scr-col scr-l">
+    <section class="panel p-cont">
+      <h2 class="pt"><i></i>大洲销售占比<u>CONTINENT SHARE</u></h2>
+      <div class="chart-wrap">
+        <div id="scrCont" class="chart"></div>
+        <div class="donut-c"><b id="scrContTotal">0</b><i>全球订单</i></div>
+      </div>
+    </section>
+    <section class="panel p-rank">
+      <h2 class="pt"><i></i>国家 / 地区销售排行<u>TOP MARKETS</u><span class="pt-r" id="scrRankSub"></span></h2>
+      <ol id="scrRank" class="rank"></ol>
+    </section>
+  </div>
+
+  <!-- 中列 -->
+  <div class="scr-col scr-c">
+    <section class="panel p-map">
+      <h2 class="pt"><i></i>全球市场分布<u>GLOBAL FOOTPRINT</u><span class="pt-r" id="scrMapHint"></span></h2>
+      <div class="chart-wrap">
+        <div id="scrMap" class="chart"></div>
+        <div class="scr-empty" id="scrEmpty" hidden>暂无订单数据 —— 请回到后台「演示工具 → 生成演示数据」，大屏会自动刷新</div>
+      </div>
+    </section>
+    <section class="panel p-trend">
+      <h2 class="pt"><i></i>近 7 日订单与销售额趋势<u>7-DAY TREND</u></h2>
+      <div id="scrTrend" class="chart"></div>
+    </section>
+  </div>
+
+  <!-- 右列 -->
+  <div class="scr-col scr-r">
+    <section class="panel p-status">
+      <h2 class="pt"><i></i>履约状态分布<u>FULFILLMENT</u></h2>
+      <div id="scrStatus" class="st"></div>
+    </section>
+    <section class="panel p-prod">
+      <h2 class="pt"><i></i>热销商品 TOP<u>BEST SELLERS</u></h2>
+      <ul id="scrProds" class="prods"></ul>
+    </section>
+    <section class="panel p-orders">
+      <h2 class="pt"><i></i>最新全球订单<u>LIVE ORDERS</u><span class="pt-r" id="scrOrderSub"></span></h2>
+      <div class="ord-wrap"><ul id="scrOrders" class="orders"></ul></div>
+    </section>
+  </div>
+</main>
+
+<!-- 未登录 / 非管理员引导层 -->
+<div id="scrGate" class="scr-gate" hidden>
+  <div class="gate-card">
+    <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" onerror="this.style.display='none'">
+    <b>PurrFeeder 全球数据大屏</b>
+    <p id="scrGateMsg">该大屏仅对管理员开放，请先在商家后台登录，再刷新本页面。</p>
+    <a class="gate-btn" href="{{ url_for('views.admin_page') }}">前往后台登录</a>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='vendor/echarts/echarts.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/admin_screen.js') }}"></script>
+</body>
+</html>

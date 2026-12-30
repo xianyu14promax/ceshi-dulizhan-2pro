@@ -13,3 +13,6 @@ data/.local_secret
 data/.pay_secret
 .venv_bak_*
 test-artifacts/
+data/runninghub_config.json
+data/*.log
+docs/

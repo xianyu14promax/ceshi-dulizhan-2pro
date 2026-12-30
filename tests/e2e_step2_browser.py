@@ -434,7 +434,7 @@ def main() -> int:
 
             # 后台：未付款订单出现在「未付款」tab，不在待发货，不能发货
             goto_module("orders")
-            apage.locator("#orderTabs .adm-tab", has_text="未付款").click()
+            apage.locator("#orderTabs .adm-tab", has_text="待付款").click()
             apage.wait_for_timeout(500)
             urow = apage.locator(f'#orderTable tr[data-order-row="{order_no}"]')
             expect(urow).to_have_count(1)

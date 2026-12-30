@@ -29,15 +29,22 @@ body {
 }
 
 /* ---------------- 焦点可见 ---------------- */
+/* 链接 / 按钮：键盘聚焦用外圈描边（跟随元素自身圆角，不再强制改成 6px） */
 a:focus-visible,
 button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--ink) !important;
   outline-offset: 2px !important;
-  border-radius: 6px;
+}
+/* 输入框 / 下拉 / 文本域：聚焦提示统一由各自的 border + 柔光环表达，
+   关闭系统 outline，避免「描边/光环外再套一圈」的双圈边框（复选框/单选框保留描边） */
+input:not([type="checkbox"]):not([type="radio"]):focus,
+input:not([type="checkbox"]):not([type="radio"]):focus-visible,
+select:focus,
+select:focus-visible,
+textarea:focus,
+textarea:focus-visible {
+  outline: none !important;
 }
 .search-box input:focus-visible { outline: 0 !important; }
 .search-box:focus-within { border-color: var(--ink) !important; box-shadow: 0 0 0 3px rgba(47, 107, 99, .16); }
@@ -335,6 +342,7 @@ p { color: inherit; }
   padding: 0 13px; font-size: 15px; color: var(--body); background: #fff;
 }
 .newsletter-form input::placeholder { color: #6C7A7E; }
+.newsletter-form input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(47, 107, 99, .16); }
 .newsletter-form button {
   height: 46px; padding: 0 18px;
   border: 0; border-radius: 10px;
@@ -576,7 +584,9 @@ main.container { padding-top: 22px; }
 }
 .field textarea { padding: 11px 13px; min-height: 108px; resize: vertical; line-height: 1.5; }
 .field input::placeholder, .field textarea::placeholder { color: #758388; }
+.field input:focus, .field select:focus, .field textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(55, 90, 96, .08); }
 .field input.invalid, .field select.invalid, .field textarea.invalid { border-color: #B42318; box-shadow: 0 0 0 2px rgba(180,35,24,.10); }
+.field input.invalid:focus, .field select.invalid:focus, .field textarea.invalid:focus { border-color: #B42318; box-shadow: 0 0 0 3px rgba(180,35,24,.14); }
 .cart-empty { padding: 30px 20px; text-align: center; border: 1px dashed var(--line); border-radius: 16px; background: #fff; color: var(--muted); font-size: 16px; line-height: 1.7; }
 .cart-empty strong { display: block; color: var(--ink-deep); font-size: 18px; margin-bottom: 4px; }
 .cart-empty a { display: inline-flex; align-items: center; justify-content: center; margin-top: 14px; min-height: 44px; padding: 0 20px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 600; }
@@ -1138,24 +1148,24 @@ html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height:
 }
 
 /* =========================================================
-   顶栏布局优化：内容向中间收拢（宽屏居中限宽 1400px + 随视口的内边距），搜索框定长收敛
+   顶栏布局优化：内容向中间收拢（宽屏居中限宽 1320px + 随视口的内边距），搜索框定长收敛
    - 仅调整布局与尺寸，沿用原有配色 / 描边 / 圆角 / 高度体系
    - 原先 .header-inner 被 max-width:1240 居中，宽屏两侧留空；三段 space-between 又会在
      品牌↔导航、导航↔工具之间留出随视口漂移的大空洞，而搜索框被固定为 150 / 118 / 140px（输入区仅 75–103px）。
-     现在：品牌 + 导航靠左成组，工具组靠右；左右内边距随视口从 48px 平滑加大（6vw，封顶 160px），
-     同时 .header-inner 最宽 1400px 居中，宽屏下整条顶栏整体向中间收拢，不再贴死屏幕两端
-     （1440 时约与下方 1240 内容区外沿齐平，1920 时略宽于内容区）。
+     现在：品牌 + 导航靠左成组，工具组靠右；左右内边距随视口从 48px 平滑加大（7vw，封顶 180px），
+     同时 .header-inner 最宽 1320px 居中，宽屏下整条顶栏向中间收拢
+     （1440 时左右外沿约与下方 1240 内容区齐平，1920 时每侧留白 300px）。
    - 搜索框宽度按通用最佳实践收敛（桌面 320–600px 区间，顶部居右的辅助搜索约 340–400px，
-     约可完整显示 27–30 个字符）：宽屏上限 320px、紧凑桌面 280px、平板 260px，
+     约可完整显示 27–30 个字符）：宽屏上限 280px、紧凑桌面 240px、平板 220px，
      富余空间留在导航与工具组之间作为留白，不再无限制拉长。
    ========================================================= */
 
 /* ---------- 桌面（≥961px）：顶栏内容向中间收拢，左组（品牌 + 导航）靠左、右组工具靠右，
-   搜索框弹性伸缩但封顶 320px ---------- */
+   搜索框弹性伸缩但封顶 280px ---------- */
 @media (min-width: 961px) {
-  .site-header { padding: 0 clamp(48px, 6vw, 160px); }
+  .site-header { padding: 0 clamp(48px, 7vw, 180px); }
   .header-inner {
-    max-width: 1400px;
+    max-width: 1320px;
     margin-left: auto;
     margin-right: auto;
     justify-content: flex-start;
@@ -1175,7 +1185,7 @@ html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height:
   .search-box {
     flex: 1 1 0;
     width: auto;
-    max-width: 320px;
+    max-width: 280px;
     min-width: 0;
     padding: 0 14px;
     gap: 8px;
@@ -1184,11 +1194,11 @@ html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height:
   .search-box input { min-width: 0; }
 }
 
-/* 961–1180 紧凑桌面：沿用原紧凑字号 / 间距，搜索框随剩余空间伸缩（上限 280px） */
+/* 961–1180 紧凑桌面：沿用原紧凑字号 / 间距，搜索框随剩余空间伸缩（上限 240px） */
 @media (min-width: 961px) and (max-width: 1180px) {
   .site-header { padding: 0 24px; }
   .header-inner { gap: 16px; }
-  .search-box { max-width: 280px; padding: 0 12px; gap: 6px; }
+  .search-box { max-width: 240px; padding: 0 12px; gap: 6px; }
 }
 
 /* 961–1120 英文：导航文案更长，再收一档字号 / 间距与语言按钮内边距，把宽度让给搜索框 */
@@ -1200,7 +1210,12 @@ html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height:
   html[lang="en"] .lang-btn { padding: 0 24px 0 8px; font-size: 12.5px; }
 }
 
-/* ---------- 平板（≤960px）：导航收进菜单，搜索框同样弹性伸展（上限 260px），工具组保持右对齐 ---------- */
+/* 1181–1260 英文：导航文案长，左右内边距暂锁 56px，避免搜索框被挤得太短 */
+@media (min-width: 1181px) and (max-width: 1260px) {
+  html[lang="en"] .site-header { padding: 0 56px; }
+}
+
+/* ---------- 平板（≤960px）：导航收进菜单，搜索框同样弹性伸展（上限 220px），工具组保持右对齐 ---------- */
 @media (max-width: 960px) {
   .header-inner { gap: 10px; }
   .header-actions {
@@ -1214,7 +1229,7 @@ html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height:
   .search-box {
     flex: 1 1 0;
     width: auto;
-    max-width: 260px;
+    max-width: 220px;
     min-width: 0;
   }
   .search-box svg { flex-shrink: 0; }
@@ -1238,4 +1253,114 @@ html[lang="en"] .buy-card h1 { font-size: clamp(24px, 2.1vw, 28px); line-height:
 }
 @media (max-width: 459px) {
   .search-box { display: none; }
+}
+
+/* ============================================================
+   商家后台 · 订单管理（订单列表可读性与物流一致性改版）
+   ============================================================ */
+/* 履约状态用不同色相区分：待付款=琥珀、已下单=珊瑚、已发货=紫、运输中=蓝、已签收=绿、已退款/取消=灰 */
+.adm-tag.violet { background: #EEEAFB; color: #5B3FB5; }
+.adm-tag.blue { background: #E5F0FA; color: #1D5C96; }
+/* 售后徽标是独立维度：虚线描边 + 浅底，和实心履约徽标一眼区分 */
+.adm-tag.adm-tag-as { border: 1px dashed currentColor; padding: 1px 8px; }
+.adm-tag.adm-tag-as.coral { background: #FFF7F5; color: #A83E26; }
+.adm-tag.adm-tag-as.teal { background: #F3FAF8; color: #26625A; }
+.adm-tag.adm-tag-as.green { background: #F4FAF5; color: #2A6B45; }
+.adm-tag.adm-tag-as.gray { background: #FAFAF8; color: #5B6770; }
+
+/* 状态 Tab：零计数置灰禁用；售后 Tab 用分隔线 + 虚线边框表示独立维度 */
+.adm-tab:disabled { opacity: .5; cursor: not-allowed; }
+.adm-tab:disabled:hover { border-color: #E5E1D8; color: #3F4B55; }
+.adm-tab-sep { width: 1px; align-self: stretch; margin: 4px 4px; background: #DCD6C9; flex: 0 0 auto; }
+.adm-tab.adm-tab-aftersale { border-style: dashed; }
+.adm-tab.adm-tab-aftersale.active { border-style: solid; }
+
+/* 订单表格：固定列宽 + 金额右对齐等宽数字 + 商品逐条单行不拆词 */
+.adm-table-orders { min-width: 1120px; table-layout: fixed; }
+.adm-table-orders th,
+.adm-table-orders td { padding: 10px 8px; font-size: 13px; }
+.adm-table-orders th { font-size: 12px; color: #5B6770; line-height: 1.35; vertical-align: middle; }
+.adm-table-orders col.adm-c-check { width: 30px; }
+.adm-table-orders col.adm-c-order { width: 136px; }
+.adm-table-orders col.adm-c-buyer { width: 124px; }
+.adm-table-orders col.adm-c-items { width: auto; }
+.adm-table-orders col.adm-c-amount { width: 88px; }
+.adm-table-orders col.adm-c-status { width: 118px; }
+.adm-table-orders col.adm-c-logi { width: 146px; }
+.adm-table-orders col.adm-c-act { width: 240px; }
+.adm-table-orders th.is-num,
+.adm-table-orders td.is-num { text-align: right; }
+.adm-table-orders td.is-num { padding-right: 10px; }
+.adm-table-orders .adm-col-check { text-align: center !important; padding-left: 6px !important; padding-right: 2px !important; }
+.adm-table-orders .adm-cell-sub { font-size: 12px; }
+.adm-table-orders .adm-track-no { font-size: 11px; letter-spacing: 0; white-space: nowrap; }
+.adm-table-orders .adm-row-actions { flex-wrap: nowrap; gap: 4px; }
+.adm-table-orders .adm-row-actions .adm-btn.sm { padding: 6px 9px; font-size: 12.5px; }
+.adm-table-orders .adm-email { font-size: 12px; }
+.adm-ord-check { width: 15px; height: 15px; accent-color: #2F6B63; cursor: pointer; vertical-align: middle; margin: 0; }
+.adm-ord-check:disabled { cursor: default; opacity: .45; }
+.adm-nowrap { white-space: nowrap; }
+.adm-buyer-name { font-weight: 600; color: #1F3A4D; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.adm-email { display: inline-block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+.adm-amt { font-weight: 700; color: #1F3A4D; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-table-orders td.is-num .adm-cell-sub { white-space: nowrap; }
+.adm-ord-items { display: grid; gap: 3px; min-width: 0; }
+.adm-ord-item { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; line-height: 1.5; }
+.adm-ord-name { min-width: 0; flex: 1 1 auto; color: #1F2933; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adm-ord-qty { flex: 0 0 auto; color: #5B6770; font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.adm-badge-stack { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.adm-badge-stack .adm-tag + .adm-tag { margin-left: 0; }
+.adm-wait-pay { color: #9A5B18; white-space: nowrap; }
+
+/* 表格底部：汇总信息 + 分页 */
+.adm-order-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-top: 10px; }
+.adm-order-sum { font-size: 12.5px; color: #5B6770; line-height: 1.6; }
+.adm-order-pager { justify-content: flex-end; padding: 0; margin: 0; gap: 6px; }
+.adm-page-size { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: #3F4B55; white-space: nowrap; }
+.adm-select-sm { height: 30px; padding: 0 6px; font-size: 12.5px; border-radius: 8px; }
+.adm-page-ellipsis { color: #5B6770; font-size: 12.5px; padding: 0 2px; }
+
+/* 发货弹窗 / 详情弹窗：物流格式提示与物流信息区 */
+.adm-hint { font-size: 11.5px; color: #5B6770; line-height: 1.5; }
+.adm-logi-box { display: grid; gap: 6px; }
+.adm-logi-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-logi-row > span { color: #5B6770; font-size: 12px; min-width: 52px; }
+.adm-logi-row > b { color: #1F3A4D; }
+
+/* 订单详情 · 物流信息卡：承运商 / 单号 + 路线示意地图 + 物流轨迹时间线 */
+.adm-logi-card { background: #F7F9F7; border: 1px solid #DCE5DE; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; }
+.adm-logi-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.adm-logi-id { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.adm-carrier-chip { display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px; background: #1F5C4C; color: #fff; font-size: 11.5px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; }
+.adm-logi-card .adm-track-lg { font-size: 13px; color: #1F3A4D; letter-spacing: .2px; word-break: break-all; }
+.adm-logi-stage { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; border: 1px solid transparent; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.adm-map { margin: 0 0 8px; border-radius: 12px; overflow: hidden; border: 1px solid #DCE5DE; background: #EEF3EC; line-height: 0; }
+.adm-map-svg { display: block; width: 100%; height: auto; font-family: inherit; }
+.adm-map-truck { opacity: 0; transition: opacity .25s ease; }
+.adm-map-truck.is-live { opacity: 1; }
+.adm-map-truck.is-done { display: none; }
+.adm-map-pulse { transform-origin: center; transform-box: fill-box; animation: admMapPulse 2.2s ease-out infinite; }
+@keyframes admMapPulse {
+  0% { transform: scale(.85); opacity: .55; }
+  70%, 100% { transform: scale(1.6); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .adm-map-pulse { animation: none; opacity: 0; }
+}
+.adm-logi-meta { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; font-size: 12px; color: #5B6770; margin-bottom: 9px; }
+.adm-logi-eta { color: #1F3A4D; font-weight: 600; }
+.adm-track-steps { list-style: none; margin: 0 0 8px; padding: 0; display: grid; }
+.adm-track-step { position: relative; display: grid; grid-template-columns: 11px minmax(0, 1fr); column-gap: 9px; padding-bottom: 10px; }
+.adm-track-step:last-child { padding-bottom: 2px; }
+.adm-track-step:not(:last-child)::before { content: ""; position: absolute; left: 4.5px; top: 12px; bottom: -1px; width: 1.4px; background: #D3DFD8; }
+.adm-track-dot { width: 9px; height: 9px; border-radius: 50%; background: #C3D2C9; margin-top: 4px; position: relative; z-index: 1; box-shadow: 0 0 0 2px #F7F9F7; }
+.adm-track-step.is-latest .adm-track-dot { background: #1F5C4C; box-shadow: 0 0 0 3px rgba(31, 92, 76, .16); }
+.adm-track-desc { font-size: 12.5px; line-height: 1.55; color: #1F2933; word-break: break-word; }
+.adm-track-desc b { color: #1F3A4D; margin-right: 6px; font-weight: 600; }
+.adm-track-step.is-latest .adm-track-desc { color: #14352C; }
+.adm-track-time { font-size: 11.5px; color: #5B6770; line-height: 1.6; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 640px) {
+  .adm-order-foot { flex-direction: column; align-items: flex-start; }
+  .adm-order-pager { justify-content: flex-start; }
 }

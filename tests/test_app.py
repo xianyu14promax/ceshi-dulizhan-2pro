@@ -24,13 +24,18 @@ class PurrFeederAppTestCase(unittest.TestCase):
     def test_all_pages_render(self) -> None:
         urls = [
             "/", "/products", "/products?cat=parts&pet=%E7%8C%AB&sort=price&order=asc",
-            "/products/1", "/products/16", "/cart", "/login", "/account", "/policy",
+            "/products/1", "/products/16", "/cart", "/login", "/policy",
         ]
         for url in urls:
             resp = self.client.get(url)
             self.assertEqual(resp.status_code, 200, url)
             html = resp.get_data(as_text=True)
             self.assertIn("PurrFeeder", html, url)
+
+        # 未登录访问 /account 不再先展示引导卡，直接 302 去登录页并带上 next=/account
+        acct = self.client.get("/account")
+        self.assertEqual(acct.status_code, 302)
+        self.assertTrue(acct.headers["Location"].endswith("/login?next=/account"), acct.headers["Location"])
 
         html = self.client.get("/products/1").get_data(as_text=True)
         self.assertIn("加入购物车", html)
@@ -45,12 +50,15 @@ class PurrFeederAppTestCase(unittest.TestCase):
         expected_css = {
             "/": "css/page-home.css", "/products": "css/page-products.css",
             "/products/1": "css/page-product_detail.css", "/cart": "css/page-cart.css",
-            "/login": "css/page-login.css", "/account": "css/page-account.css",
+            "/login": "css/page-login.css",
             "/policy": "css/page-policy.css",
         }
         for url, css in expected_css.items():
             html = self.client.get(url).get_data(as_text=True)
             self.assertIn(css, html, f"{url} should include {css}")
+        # 账户页样式在登录后才渲染
+        self.client.post("/api/auth/login", json={"account": "admin", "password": "123456"})
+        self.assertIn("css/page-account.css", self.client.get("/account").get_data(as_text=True))
 
     def test_404_and_500_pages(self) -> None:
         resp = self.client.get("/products/99999")

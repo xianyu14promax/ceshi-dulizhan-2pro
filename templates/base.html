@@ -4,14 +4,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{{ page_title|default('PurrFeeder') }}</title>
+<link rel="icon" type="image/png" href="{{ url_for('static', filename='images/logo.png', v=static_v('images/logo.png')) }}">
 {% set css_key = page_css|default(active_page|default('home')) %}
 {% set active_page = active_page|default('') %}
 {% set cart_count = cart_count|default(0) %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/page-' ~ css_key ~ '.css', v=static_v('css/page-' ~ css_key ~ '.css')) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pf-fixes.css', v=static_v('css/pf-fixes.css')) }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/pf-app.css', v=static_v('css/pf-app.css')) }}">
+{% set motion_on = css_key not in ['home', 'about'] %}
+{% if motion_on %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/pf-motion.css', v=static_v('css/pf-motion.css')) }}">
+<script>
+(function () {
+  var d = document.documentElement;
+  if (!window.matchMedia || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!('IntersectionObserver' in window)) return;
+  d.classList.add('pf-motion-ready');
+  setTimeout(function () { if (!window.__pfMotionInit) d.classList.remove('pf-motion-ready'); }, 1800);
+})();
+</script>
+{% endif %}
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}" data-page="{{ css_key }}">
 {% include 'partials/header.html' %}
 {% block content %}{% endblock %}
 {% include 'partials/footer.html' %}
@@ -19,6 +33,8 @@
 <script>window.PF_BOOTSTRAP = {{ (bootstrap|default({}))|tojson }};</script>
 <script src="{{ url_for('static', filename='js/pf-store.js', v=static_v('js/pf-store.js')) }}"></script>
 <script src="{{ url_for('static', filename='js/pf-app.js', v=static_v('js/pf-app.js')) }}"></script>
+<script src="{{ url_for('static', filename='js/pf-json.js', v=static_v('js/pf-json.js')) }}"></script>
+{% if motion_on %}<script src="{{ url_for('static', filename='js/pf-motion.js', v=static_v('js/pf-motion.js')) }}"></script>{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

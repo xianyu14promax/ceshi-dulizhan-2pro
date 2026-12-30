@@ -135,7 +135,7 @@ def main() -> int:
             # language switch reloads and translates nav/list chrome, then switches back
             page.select_option("#langSelect", "en")
             expect(page.locator(".main-nav a").first).to_have_text("Home")
-            expect(page.locator("#tabs .tab").first).to_have_text("Smart Feeders")
+            expect(page.locator("#tabs .tab").first).to_have_text("Feeders")
             page.select_option("#langSelect", "zh")
             expect(page.locator(".main-nav a").first).to_have_text("首页")
             steps.append("language switch: zh <-> en updates nav and product list labels")
@@ -173,12 +173,12 @@ def main() -> int:
                 page.click('#sorts .sort-btn[data-sort="price"]')
             expect(page.locator('#sorts .sort-btn[data-sort="price"]')).to_have_class("sort-btn active")
             expect(page.locator('#sorts .sort-btn[data-sort="price"] .arrow')).to_have_text("▲")
-            assert page.locator("#productGrid .card-price").first.inner_text().startswith("$59.00")
+            assert page.locator("#productGrid .card-price").first.inner_text().startswith("$69.00")
 
             with expect_api("GET", "/api/products", 200):
                 page.click('#sorts .sort-btn[data-sort="price"]')
             expect(page.locator('#sorts .sort-btn[data-sort="price"] .arrow')).to_have_text("▼")
-            assert page.locator("#productGrid .card-price").first.inner_text().startswith("$169.00")
+            assert page.locator("#productGrid .card-price").first.inner_text().startswith("$199.00")
 
             with expect_api("GET", "/api/products", 200):
                 page.fill("#searchInput", "静音")
@@ -299,10 +299,10 @@ def main() -> int:
             expect(page.locator("#cashierPaidBox")).to_be_visible()
             steps.append(f"cart: qty/coupon/payment persistence/order {order_no} cashier paid works")
 
-            # guest -> account gate
+            # guest -> /account 直接去登录页（无中间引导页），登录后回到账户页
             page.goto(BASE + "/account", wait_until="networkidle")
-            expect(page.locator("#acctGate")).to_be_visible()
-            expect(page.locator("#acctApp")).to_be_hidden()
+            assert "/login?next=/account" in page.url, page.url
+            expect(page.locator("#loginForm")).to_be_visible()
 
             # ------------------------------------------------------------ login
             page.goto(BASE + "/login?next=/account", wait_until="networkidle")
@@ -375,10 +375,10 @@ def main() -> int:
             expect(page.locator("#acctGate")).to_have_count(0)
             steps.append("account: logout returns home")
 
-            # guest access to account after logout shows gate
+            # guest access to account after logout goes straight to the login page
             page.goto(BASE + "/account", wait_until="networkidle")
-            expect(page.locator("#acctGate")).to_be_visible()
-            expect(page.locator("#acctApp")).to_be_hidden()
+            assert "/login?next=/account" in page.url, page.url
+            expect(page.locator("#loginForm")).to_be_visible()
 
             # ------------------------------------- fresh session: generic detail + buy now + register UI
             ctx2 = browser.new_context(viewport={"width": 1440, "height": 900}, locale="zh-CN")

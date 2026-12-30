@@ -214,14 +214,14 @@ def main() -> int:
             page.click("#pmSave")
             toast("商品已保存，前台已同步生效")
             bpage.goto(BASE + "/", wait_until="networkidle")
-            expect(bpage.locator("body")).to_contain_text("喂食器量杯勺")
+            expect(bpage.locator("#productGrid")).to_contain_text("喂食器量杯勺")
             page.locator('[data-prod-edit="18"]').click()
             expect(page.locator("#pmFeatured")).to_be_checked()
             page.uncheck("#pmFeatured")
             page.click("#pmSave")
             toast("商品已保存，前台已同步生效")
             bpage.goto(BASE + "/", wait_until="networkidle")
-            expect(bpage.locator("body")).not_to_contain_text("喂食器量杯勺")
+            expect(bpage.locator("#productGrid")).not_to_contain_text("喂食器量杯勺")
             page.fill("#prodKeyword", "")
             page.wait_for_timeout(300)
 
@@ -267,7 +267,7 @@ def main() -> int:
             page.fill("#prodKeyword", "")
             page.wait_for_timeout(300)
             page.click("#prodRestockBtn")
-            toast("补货至默认库存（主机 120，其余 100）")
+            toast("恢复为默认库存")
             page.wait_for_timeout(500)
             # 恢复商品 1 为默认名称 / 89 / 109 / 120
             page.click('[data-prod-edit="1"]')
@@ -284,7 +284,27 @@ def main() -> int:
             # ============================================================ 订单（真实前台下单 → 轮询自动出现）
             goto_module("orders")
             expect(page.locator("#orderTabs .adm-tab").nth(0)).to_contain_text("24")
-            expect(page.locator("#orderTable tbody tr")).to_have_count(24)
+            # 每页 10 条 + 表尾分页条：显示总数、当前区间与页码，不再一屏堆 24 行
+            expect(page.locator("#orderTable tbody tr")).to_have_count(10)
+            expect(page.locator("#orderSummary")).to_contain_text("共 24 笔订单")
+            expect(page.locator("#orderSummary")).to_contain_text("第 1–10 条")
+            expect(page.locator("#orderPager")).to_contain_text("第 1 / 3 页")
+            # 零计数 Tab 置灰不可点；售后 Tab 独立分组并有口径说明
+            expect(page.locator('#orderTabs [data-order-tab="unpaid"]')).to_be_disabled()
+            expect(page.locator('#orderTabs [data-order-tab="aftersale"]')).to_have_attribute("title", re.compile("独立标记"))
+            # 表头与买家列口径一致；商品逐条单行展示；金额右对齐
+            expect(page.locator("#orderTable thead")).to_contain_text("收货人 / 买家邮箱")
+            expect(page.locator("#orderTable thead")).to_contain_text("物流单号 / 物流公司")
+            expect(page.locator("#orderTable tbody .adm-ord-item").first).to_be_visible()
+            expect(page.locator("#orderTable tbody td.is-num").first).to_have_css("text-align", "right")
+            # 第 1 页首行是最近下单（按下单时间倒序），且单号格式与物流公司一致
+            first_row_text = page.locator("#orderTable tbody tr").first.inner_text()
+            assert "SF" not in first_row_text or "顺丰国际" in first_row_text, first_row_text
+            page.click('#orderPager [data-order-page="next"]')
+            expect(page.locator("#orderSummary")).to_contain_text("第 11–20 条")
+            expect(page.locator("#orderPager")).to_contain_text("第 2 / 3 页")
+            page.click('#orderPager [data-order-page="prev"]')
+            expect(page.locator("#orderSummary")).to_contain_text("第 1–10 条")
 
             r = bctx.request.post(BASE + "/api/cart/items", data={"product_id": 1, "variant": "深青绿 · 3L", "qty": 1})
             assert r.status == 200, r.text()
@@ -314,7 +334,7 @@ def main() -> int:
             # 不点刷新，等 8 秒轮询自动出现
             row = page.locator(f'#orderTable tr[data-order-row="{order_no}"]')
             expect(row).to_have_count(1, timeout=13000)
-            expect(row).to_contain_text("待发货（已下单）" if False else "已下单")
+            expect(row).to_contain_text("已下单")
             expect(row).to_contain_text("$106.20")
             steps.append("orders: 前台真实下单 $106.20（PURR10 9 折）→ 后台订单页不刷新 8 秒轮询自动出现")
 
@@ -354,9 +374,17 @@ def main() -> int:
             toast("已更新为「运输中」")
             expect(row).to_contain_text("运输中")
             row.locator('[data-order-advance][data-target="3"]').click()
+            # 确认签收不可回退：先弹二次确认，再写入已签收
+            expect(page.locator("#admModalTitle")).to_contain_text("确认签收订单")
+            expect(page.locator("#admConfirmOk")).to_have_text("确认签收")
+            page.wait_for_timeout(350)  # 等弹窗入场动画结束再截图
+            shot(page, "06b_admin_order_sign_confirm.png")
+            page.click("#admConfirmOk")
             toast("已更新为「已签收」")
             expect(row).to_contain_text("已签收")
-            expect(row.locator(".adm-done-text")).to_have_text("已完成")
+            # 操作列不再出现含混的「已完成」灰字，只保留可点按钮，且详情按钮统一叫「查看详情」
+            expect(row.locator(".adm-done-text")).to_have_count(0)
+            expect(row.locator("[data-order-detail]")).to_have_text("查看详情")
             page.wait_for_timeout(300)  # 等列表重渲染稳定后再点详情，避免点到轮询重绘前的旧节点
             row.locator("[data-order-detail]").click()
             expect(page.locator("#admModalTitle")).to_contain_text("订单详情")
@@ -449,7 +477,9 @@ def main() -> int:
             expect(page.locator("#orderTable tbody tr")).to_have_count(4)  # 3 演示 + 1 已退款
             row = page.locator(f'#orderTable tr[data-order-row="{order_no}"]')
             expect(row).to_contain_text("已退款")
-            expect(row.locator(".adm-done-text")).to_have_text("已退款")
+            # 已退款状态由状态徽标表达，操作列只保留「查看详情」，不再重复写一遍灰字
+            expect(row.locator(".adm-done-text")).to_have_count(0)
+            expect(row.locator("[data-order-detail]")).to_have_text("查看详情")
             row.locator("[data-order-detail]").click()
             expect(page.locator("#admModalBody")).to_contain_text("已退款")
             expect(page.locator("#admModalBody")).to_contain_text("已驳回")
@@ -616,6 +646,7 @@ def main() -> int:
             expect(page.locator("#userTable")).to_contain_text(KEEP_EMAIL)
 
             # ============================================================ 重置业务数据
+            page.click("#admDemoMore > summary")  # 先展开「演示工具」下拉菜单
             page.click("#admResetBtn")
             expect(page.locator("#admModalTitle")).to_have_text("重置业务数据")
             expect(page.locator("#admModalBody")).to_contain_text("保留注册用户账号")
@@ -683,7 +714,10 @@ def main() -> int:
         except Exception:
             server.kill()
         log.close()
-        tmp.cleanup()
+        try:
+            tmp.cleanup()
+        except OSError:
+            pass  # Windows 上子进程释放 server.log 句柄可能慢半拍，临时目录清理失败不影响测试结论
 
 
 if __name__ == "__main__":

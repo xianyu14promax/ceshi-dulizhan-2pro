@@ -238,3 +238,38 @@ CREATE INDEX IF NOT EXISTS idx_cart_items_cart ON cart_items(cart_id);
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
 CREATE INDEX IF NOT EXISTS idx_orders_email ON orders(email);
 CREATE INDEX IF NOT EXISTS idx_returns_user ON returns(user_id);
+
+-- ---------------------------------------------------------------------------
+-- 站点内容表（前台通过 AJAX / JSON 接口动态加载）
+-- ---------------------------------------------------------------------------
+
+-- 客服中心常见问题：support 页按 category 参数异步加载
+CREATE TABLE IF NOT EXISTS faqs (
+    id SERIAL PRIMARY KEY,
+    category TEXT NOT NULL,
+    question TEXT NOT NULL,
+    question_en TEXT NOT NULL DEFAULT '',
+    answer TEXT NOT NULL,
+    answer_en TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+);
+
+-- 配送方式与时效（政策页「配送与物流」表格）：policy 页异步加载
+CREATE TABLE IF NOT EXISTS shipping_methods (
+    id SERIAL PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    method TEXT NOT NULL,
+    method_en TEXT NOT NULL DEFAULT '',
+    eta TEXT NOT NULL,
+    eta_en TEXT NOT NULL DEFAULT '',
+    fee TEXT NOT NULL,
+    fee_en TEXT NOT NULL DEFAULT '',
+    duty TEXT NOT NULL,
+    duty_en TEXT NOT NULL DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    enabled INTEGER NOT NULL DEFAULT 1
+);
+
+CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs(category, sort_order);

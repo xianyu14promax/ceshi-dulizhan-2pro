@@ -14,7 +14,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .db import DEFAULT_BANNER, ensure_default_banner, ensure_demo_multi_images, get_db
+from .db import DEFAULT_BANNER, ensure_default_banner, ensure_product_gallery, get_db
 from .login_guard import (
     clear_login_failures,
     login_retry_after,
@@ -40,6 +40,109 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 CODE_RE = re.compile(r"^[A-Z0-9]{3,20}$")
 CARRIERS = ["顺丰国际", "DHL", "FedEx", "UPS", "菜鸟直邮"]
 AFTER_SALE_MAP = {"待审核": "待审核", "已通过": "已通过", "已退款": "已退款", "已驳回": "售后已驳回"}
+
+# 各承运商的物流单号格式：用于按承运商生成演示 / 自动补全单号，并拦截「顺丰单号配 UPS」这类错配
+CARRIER_TRACKING_PATTERNS = {
+    "顺丰国际": re.compile(r"^SF\d{10,13}$", re.I),
+    "DHL": re.compile(r"^(JD\d{10,20}|\d{10})$", re.I),
+    "FedEx": re.compile(r"^\d{12,15}$"),
+    "UPS": re.compile(r"^1Z[0-9A-Z]{16}$", re.I),
+    "菜鸟直邮": re.compile(r"^LP\d{10,16}$", re.I),
+}
+CARRIER_TRACKING_HINTS = {
+    "顺丰国际": "SF 开头 + 10~13 位数字，例如 SF7000003151",
+    "DHL": "10 位数字，例如 4800001234",
+    "FedEx": "12~15 位数字，例如 740000123456",
+    "UPS": "1Z 开头 + 16 位字母数字，例如 1Z999AA10000012345",
+    "菜鸟直邮": "LP 开头 + 10~16 位数字，例如 LP6000001234567",
+}
+
+# 物流地图线路：各承运商的发货仓与分拨中心（示意，用于订单详情「物流信息」地图与轨迹文案）
+CARRIER_LOGISTICS_HUBS = {
+    "顺丰国际": ("深圳保税仓", "Shenzhen, CN", "顺丰洛杉矶国际转运中心", "Los Angeles, CA"),
+    "菜鸟直邮": ("深圳保税仓", "Shenzhen, CN", "菜鸟洛杉矶直邮清关中心", "Los Angeles, CA"),
+    "DHL": ("PurrFeeder 北加州仓", "San Jose, CA", "DHL 旧金山清关中心", "San Francisco, CA"),
+    "FedEx": ("PurrFeeder 北加州仓", "San Jose, CA", "FedEx 奥克兰转运中心", "Oakland, CA"),
+    "UPS": ("PurrFeeder 北加州仓", "San Jose, CA", "UPS 奥克兰分拨中心", "Oakland, CA"),
+}
+# 路线进度：已发货=在途前往分拨中心，运输中=离开分拨中心发往收货地，已签收=走完全程
+LOGISTICS_PROGRESS = {1: 0.28, 2: 0.66, 3: 1.0}
+
+# 演示订单买家（24 位互不重复：姓名 / 邮箱 / 电话 / 州省 / 城市 / 邮编 / 街道 / 国家）
+# 覆盖全球 18 个国家、6 个大洲（北美 7、欧洲 8、亚洲 5、南美 1、非洲 1、大洋洲 1 … 合计 24 单），
+# 用于「全球数据大屏」的国家热力分布；姓名、邮箱、地址互不重复（后台订单列表与测试依赖这一点）。
+DEMO_BUYERS = [
+    # —— 北美洲（美国 4 / 加拿大 2 / 墨西哥 1）——
+    ("王美玲", "wang.meiling@example.com", "+1 408 555 0142", "California", "San Jose", "95112", "1850 W San Carlos St", "美国"),
+    ("林晓彤", "lin.xiaotong@example.com", "+1 650 555 0113", "California", "Palo Alto", "94301", "430 University Ave", "美国"),
+    ("韩泽宇", "han.zeyu@example.com", "+1 206 555 0146", "Washington", "Seattle", "98101", "1520 7th Ave", "美国"),
+    ("冯书瑶", "feng.shuyao@example.com", "+1 512 555 0168", "Texas", "Austin", "78701", "600 Congress Ave", "美国"),
+    ("Emily Carter", "emily.carter@example.com", "+1 416 555 0121", "Ontario", "Toronto", "M5V 2T6", "301 Front St W", "加拿大"),
+    ("陈浩然", "chen.haoran@example.com", "+1 604 555 0188", "British Columbia", "Vancouver", "V6B 1A1", "800 Granville St", "加拿大"),
+    ("Sofía Ramírez", "sofia.ramirez@example.com", "+52 55 5555 0142", "Ciudad de México", "Mexico City", "06600", "Av. Paseo de la Reforma 222", "墨西哥"),
+    # —— 南美洲（巴西 1）——
+    ("Lucas Almeida", "lucas.almeida@example.com", "+55 11 5555 0134", "São Paulo", "São Paulo", "01310-100", "Av. Paulista 1578", "巴西"),
+    # —— 欧洲（英国 2 / 德国 / 法国 / 西班牙 / 意大利 / 荷兰 / 瑞典）——
+    ("Olivia Bennett", "olivia.bennett@example.com", "+44 20 7946 0958", "Greater London", "London", "NW1 6XE", "221B Baker Street", "英国"),
+    ("James Whitfield", "james.whitfield@example.com", "+44 161 555 0143", "Greater Manchester", "Manchester", "M1 3FY", "12 Portland Street", "英国"),
+    ("Lena Hoffmann", "lena.hoffmann@example.com", "+49 30 5550 0121", "Berlin", "Berlin", "10115", "Friedrichstraße 120", "德国"),
+    ("Camille Laurent", "camille.laurent@example.com", "+33 1 55 55 01 42", "Île-de-France", "Paris", "75001", "12 Rue de Rivoli", "法国"),
+    ("Lucía García", "lucia.garcia@example.com", "+34 91 555 0142", "Comunidad de Madrid", "Madrid", "28014", "Calle de Alcalá 50", "西班牙"),
+    ("Marco Rossi", "marco.rossi@example.com", "+39 02 5555 0134", "Lombardy", "Milan", "20121", "Via Monte Napoleone 8", "意大利"),
+    ("Sanne de Vries", "sanne.devries@example.com", "+31 20 555 0142", "North Holland", "Amsterdam", "1012 JS", "Damrak 45", "荷兰"),
+    ("Erik Lindqvist", "erik.lindqvist@example.com", "+46 8 555 0148", "Stockholm", "Stockholm", "111 22", "Drottninggatan 50", "瑞典"),
+    # —— 亚洲（日本 2 / 韩国 / 新加坡 / 印度 / 阿联酋）——
+    ("佐藤 美咲", "misaki.sato@example.com", "+81 3 5555 0142", "Tokyo", "Tokyo", "150-0002", "Shibuya 2-24-12, Shibuya-ku", "日本"),
+    ("田中 健太", "kenta.tanaka@example.com", "+81 6 5555 0148", "Osaka", "Osaka", "530-0001", "Umeda 1-1-1, Kita-ku", "日本"),
+    ("김지우", "jiwoo.kim@example.com", "+82 2 555 0142", "Seoul", "Seoul", "04524", "112 Teheran-ro, Gangnam-gu", "韩国"),
+    ("Jonathan Tan", "jonathan.tan@example.com", "+65 6555 0142", "Central Region", "Singapore", "018956", "10 Marina Boulevard", "新加坡"),
+    ("Aarav Sharma", "aarav.sharma@example.com", "+91 80 5550 0142", "Karnataka", "Bengaluru", "560001", "48 MG Road", "印度"),
+    ("Omar Al-Farsi", "omar.alfarsi@example.com", "+971 4 555 0142", "Dubai", "Dubai", "00000", "Sheikh Zayed Road, Business Bay Tower 2", "阿联酋"),
+    # —— 非洲（南非 1）——
+    ("Thandiwe Nkosi", "thandiwe.nkosi@example.com", "+27 21 555 0142", "Western Cape", "Cape Town", "8001", "12 Long Street", "南非"),
+    # —— 大洋洲（澳大利亚 1）——
+    ("Charlotte Hughes", "charlotte.hughes@example.com", "+61 2 5550 0142", "New South Wales", "Sydney", "2000", "25 Martin Place", "澳大利亚"),
+]
+
+
+def detect_carrier(tracking: str) -> str:
+    """按单号格式识别承运商；识别不出返回空字符串。"""
+    raw = str(tracking or "").strip().upper()
+    for name, pat in CARRIER_TRACKING_PATTERNS.items():
+        if pat.match(raw):
+            return name
+    return ""
+
+
+def carrier_mismatch(tracking: str, carrier: str) -> str | None:
+    """单号格式明显属于其他承运商时返回错误提示；无法识别的自定义单号不拦截。"""
+    carrier = str(carrier or "").strip()
+    if carrier not in CARRIER_TRACKING_PATTERNS:
+        return None
+    raw = str(tracking or "").strip().upper()
+    for name, pat in CARRIER_TRACKING_PATTERNS.items():
+        if name != carrier and pat.match(raw):
+            return (
+                f"物流单号「{tracking}」的格式属于「{name}」，与所选物流公司「{carrier}」不一致，"
+                f"请核对单号或改选物流公司"
+            )
+    return None
+
+
+def demo_tracking_no(carrier: str, seed: int) -> str:
+    """按承运商格式生成一个确定性的演示 / 自动补全物流单号。"""
+    seed = int(seed) % 100000
+    if carrier == "顺丰国际":
+        return "SF" + str(7000000000 + seed * 137).zfill(10)
+    if carrier == "DHL":
+        return str(4800000000 + seed * 137).zfill(10)
+    if carrier == "FedEx":
+        return str(740000000000 + seed * 137).zfill(12)
+    if carrier == "UPS":
+        return "1Z999AA1" + str(1000000000 + seed * 137).zfill(10)
+    if carrier == "菜鸟直邮":
+        return "LP" + str(6000000000000 + seed * 137).zfill(13)
+    return f"TRK{seed:010d}"
 
 
 # ---------------------------------------------------------------------------
@@ -337,7 +440,8 @@ def _admin_order(conn, row) -> dict:
 
 
 def _all_admin_orders(conn) -> list[dict]:
-    rows = conn.execute("SELECT * FROM orders ORDER BY id DESC").fetchall()
+    # 按下单时间倒序；同一秒内再按自增 id 倒序，保证列表顺序与「最新订单」一致
+    rows = conn.execute("SELECT * FROM orders ORDER BY created_at DESC, id DESC").fetchall()
     return [_admin_order(conn, r) for r in rows]
 
 
@@ -395,6 +499,179 @@ def admin_overview():
     })
 
 
+# ---------------------------------------------------------------------------
+# 全球数据大屏（/api/admin/screen）：按国家 / 大洲 / 城市 / 商品 / 状态 / 趋势聚合真实订单
+# ---------------------------------------------------------------------------
+
+# 国家中文名（orders.country 存的值）→（世界地图 GeoJSON 英文名, 所属大洲）
+# 世界地图数据来自 static/vendor/echarts/world.json（ECharts 4.9 官方 world 地图，国家名均为英文）
+COUNTRY_GEO = {
+    "美国": ("United States", "北美洲"), "加拿大": ("Canada", "北美洲"), "墨西哥": ("Mexico", "北美洲"),
+    "巴西": ("Brazil", "南美洲"), "阿根廷": ("Argentina", "南美洲"), "智利": ("Chile", "南美洲"),
+    "哥伦比亚": ("Colombia", "南美洲"), "秘鲁": ("Peru", "南美洲"),
+    "英国": ("United Kingdom", "欧洲"), "德国": ("Germany", "欧洲"), "法国": ("France", "欧洲"),
+    "西班牙": ("Spain", "欧洲"), "意大利": ("Italy", "欧洲"), "荷兰": ("Netherlands", "欧洲"),
+    "瑞典": ("Sweden", "欧洲"), "瑞士": ("Switzerland", "欧洲"), "波兰": ("Poland", "欧洲"),
+    "挪威": ("Norway", "欧洲"), "丹麦": ("Denmark", "欧洲"), "芬兰": ("Finland", "欧洲"),
+    "爱尔兰": ("Ireland", "欧洲"), "葡萄牙": ("Portugal", "欧洲"), "奥地利": ("Austria", "欧洲"),
+    "俄罗斯": ("Russia", "欧洲"), "土耳其": ("Turkey", "欧洲"),
+    "阿联酋": ("United Arab Emirates", "亚洲"), "南非": ("South Africa", "非洲"), "印度": ("India", "亚洲"),
+    "新加坡": ("Singapore", "亚洲"), "日本": ("Japan", "亚洲"), "韩国": ("Korea", "亚洲"),
+    "中国": ("China", "亚洲"), "印度尼西亚": ("Indonesia", "亚洲"), "泰国": ("Thailand", "亚洲"),
+    "越南": ("Vietnam", "亚洲"), "菲律宾": ("Philippines", "亚洲"), "马来西亚": ("Malaysia", "亚洲"),
+    "沙特阿拉伯": ("Saudi Arabia", "亚洲"), "以色列": ("Israel", "亚洲"),
+    "埃及": ("Egypt", "非洲"), "尼日利亚": ("Nigeria", "非洲"), "肯尼亚": ("Kenya", "非洲"),
+    "澳大利亚": ("Australia", "大洋洲"), "新西兰": ("New Zealand", "大洋洲"),
+}
+CONTINENT_ORDER = ["亚洲", "欧洲", "北美洲", "南美洲", "非洲", "大洋洲", "其他"]
+
+
+def build_screen_data(conn) -> dict:
+    """全球数据大屏：真实订单聚合（有效支付订单口径，与 compute_stats 一致）。
+
+    - countries：按国家聚合的下单数 / 销售额 / 销量 / 城市数（附地图英文名与大洲）
+    - continents：按大洲聚合的订单数与销售额占比
+    - trend / funnel：复用数据看板的近 7 日趋势与转化漏斗
+    - statusMix / topProducts / topCities / recentOrders：履约状态、热销商品、城市榜、最新订单
+    """
+    stats = compute_stats(conn)
+    order_rows = conn.execute(
+        "SELECT id, order_no, total, status, status_index, created_at, pay_status, country, state, city, name, email"
+        " FROM orders ORDER BY created_at DESC, id DESC"
+    ).fetchall()
+    eff_rows = [r for r in order_rows if _is_effective_paid(r)]
+    eff_ids = {r["id"] for r in eff_rows}
+
+    item_rows = conn.execute(
+        "SELECT order_id, product_id, name, qty, price, img FROM order_items"
+    ).fetchall()
+
+    # —— 国家聚合 ——
+    c_map: dict[str, dict] = {}
+    for r in eff_rows:
+        country = (r["country"] or "").strip() or "未知"
+        geo_en, continent = COUNTRY_GEO.get(country, (country, "其他"))
+        c = c_map.setdefault(country, {
+            "country": country, "countryEn": geo_en, "continent": continent,
+            "orders": 0, "revenue": 0.0, "cities": set(),
+        })
+        c["orders"] += 1
+        c["revenue"] += float(r["total"] or 0)
+        city = (r["city"] or "").strip()
+        if city:
+            c["cities"].add(city)
+
+    # 销量（件）按订单归属到国家
+    order_country = {r["id"]: ((r["country"] or "").strip() or "未知") for r in eff_rows}
+    order_total = {r["id"]: float(r["total"] or 0) for r in eff_rows}
+    units_by_country: dict[str, int] = {}
+    prod_map: dict[int, dict] = {}
+    city_map: dict[tuple, dict] = {}
+    units_total = 0
+    for it in item_rows:
+        oid = it["order_id"]
+        if oid not in eff_ids:
+            continue
+        qty = int(it["qty"] or 0)
+        units_total += qty
+        units_by_country[order_country[oid]] = units_by_country.get(order_country[oid], 0) + qty
+        p = prod_map.setdefault(it["product_id"], {
+            "id": it["product_id"], "name": (it["name"] or "").split("(")[0].strip() or it["name"],
+            "img": img_url(it["img"]), "qty": 0, "revenue": 0.0,
+        })
+        p["qty"] += qty
+        p["revenue"] += qty * float(it["price"] or 0)
+
+    for r in eff_rows:
+        key = ((r["city"] or "").strip() or "未知城市", (r["country"] or "").strip() or "未知")
+        cc = city_map.setdefault(key, {"city": key[0], "country": key[1], "orders": 0, "revenue": 0.0})
+        cc["orders"] += 1
+        cc["revenue"] += float(r["total"] or 0)
+
+    countries = []
+    for c in c_map.values():
+        countries.append({
+            "country": c["country"], "countryEn": c["countryEn"], "continent": c["continent"],
+            "orders": c["orders"], "revenue": money(c["revenue"]), "units": units_by_country.get(c["country"], 0),
+            "cities": len(c["cities"]), "aov": money(c["revenue"] / c["orders"]) if c["orders"] else 0.0,
+        })
+    countries.sort(key=lambda x: (-x["revenue"], -x["orders"], x["country"]))
+
+    # —— 大洲聚合 ——
+    cont_map: dict[str, dict] = {}
+    for c in c_map.values():
+        cont = c["continent"]
+        k = cont_map.setdefault(cont, {"name": cont, "orders": 0, "revenue": 0.0, "countries": 0})
+        k["orders"] += c["orders"]
+        k["revenue"] += c["revenue"]
+        k["countries"] += 1
+    total_rev = sum(c["revenue"] for c in c_map.values()) or 1.0
+    total_orders = sum(c["orders"] for c in c_map.values()) or 1
+    continents = []
+    for k in cont_map.values():
+        continents.append({
+            "name": k["name"], "orders": k["orders"], "revenue": money(k["revenue"]),
+            "countries": k["countries"],
+            "orderShare": round(k["orders"] * 100.0 / total_orders, 1),
+            "revenueShare": round(k["revenue"] * 100.0 / total_rev, 1),
+        })
+    continents.sort(key=lambda x: (CONTINENT_ORDER.index(x["name"]) if x["name"] in CONTINENT_ORDER else 99))
+
+    # —— 履约状态分布（有效支付订单）——
+    status_map: dict[str, int] = {}
+    for r in eff_rows:
+        st = r["status"] or STEP_NAMES[min(int(r["status_index"] or 0), len(STEP_NAMES) - 1)]
+        status_map[st] = status_map.get(st, 0) + 1
+    status_mix = [{"status": k, "count": v} for k, v in status_map.items()]
+
+    top_products = sorted(prod_map.values(), key=lambda x: (-x["revenue"], -x["qty"]))[:6]
+    for p in top_products:
+        p["revenue"] = money(p["revenue"])
+    top_cities = sorted(city_map.values(), key=lambda x: (-x["revenue"], x["city"]))[:8]
+    for cc in top_cities:
+        cc["revenue"] = money(cc["revenue"])
+
+    recent = [{
+        "id": r["order_no"], "name": r["name"] or "", "country": r["country"] or "",
+        "city": r["city"] or "", "total": money(r["total"]), "status": r["status"] or "",
+        "createdAt": r["created_at"] or "",
+    } for r in eff_rows[:14]]
+
+    return {
+        "generatedAt": _now(),
+        "summary": {
+            "revenue": money(sum(c["revenue"] for c in c_map.values())),
+            "orders": len(eff_rows),
+            "units": units_total,
+            "countries": len(c_map),
+            "continents": len(cont_map),
+            "aov": money((sum(c["revenue"] for c in c_map.values()) / len(eff_rows)) if eff_rows else 0),
+            "pendingShip": stats["pendingOrders"],
+            "pendingReturns": stats["pendingReturns"],
+            "visitors": stats["visitors"],
+            "conversionRate": stats["conversionRate"],
+        },
+        "countries": countries,
+        "continents": continents,
+        "trend": stats["trend7d"],
+        "statusMix": status_mix,
+        "funnel": stats["funnel"],
+        "topProducts": top_products,
+        "topCities": top_cities,
+        "recentOrders": recent,
+    }
+
+
+@bp.get("/screen")
+def admin_screen():
+    """全球数据大屏数据（需管理员登录；未登录 401，买家 403）。"""
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    return jsonify({"ok": True, **build_screen_data(conn)})
+
+
 @bp.get("/orders")
 def admin_orders():
     user, err = _admin_or_error()
@@ -406,13 +683,139 @@ def admin_orders():
     status = request.args.get("status", "all")
     keyword = request.args.get("keyword", "")
     items = _filter_orders(all_orders, status, keyword)
+    filtered_total = len(items)
     try:
         limit = int(request.args.get("limit", 0))
     except (TypeError, ValueError):
         limit = 0
-    if limit > 0:
-        items = items[:limit]
-    return jsonify({"ok": True, "list": items, "counts": counts, "total": counts["all"]})
+    try:
+        page = int(request.args.get("page", 0) or 0)
+    except (TypeError, ValueError):
+        page = 0
+    try:
+        page_size = int(request.args.get("pageSize", 0) or 0)
+    except (TypeError, ValueError):
+        page_size = 0
+    body = {
+        "ok": True,
+        "list": items,
+        "counts": counts,
+        "total": counts["all"],
+        "filteredTotal": filtered_total,
+    }
+    if page_size > 0:
+        # 传了 pageSize 才分页；不传时保持旧行为（返回全部筛选结果），CSV 导出与旧脚本不受影响
+        page_size = max(5, min(100, page_size))
+        total_pages = max(1, math.ceil(filtered_total / page_size))
+        page = max(1, min(total_pages, page or 1))
+        start = (page - 1) * page_size
+        body["list"] = items[start:start + page_size]
+        body["page"] = page
+        body["pageSize"] = page_size
+        body["totalPages"] = total_pages
+    elif limit > 0:
+        body["list"] = items[:limit]
+    return jsonify(body)
+
+
+def _parse_dt(value) -> datetime | None:
+    text = str(value or "").strip()[:19]
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _fmt_dt(dt: datetime | None, fallback: str = "") -> str:
+    return dt.strftime("%Y-%m-%d %H:%M:%S") if dt else (fallback or "")
+
+
+def build_logistics_route(order: dict) -> dict | None:
+    """根据订单状态 / 承运商 / 收货地址生成物流地图与轨迹（演示用示意路线，非真实 GPS）。
+
+    返回 {carrier, trackingNo, stage, statusIndex, progress, origin, hub, destination, eta, updatedAt, steps}；
+    未发货（无物流单号）返回 None。
+    """
+    tracking = str(order.get("trackingNo") or "").strip()
+    if not tracking:
+        return None
+    carrier = str(order.get("shippingCarrier") or "").strip() or detect_carrier(tracking) or "承运商"
+    idx = max(1, min(3, int(order.get("statusIndex") or 0)))
+    origin_name, origin_city, hub_name, hub_city = CARRIER_LOGISTICS_HUBS.get(
+        carrier,
+        ("PurrFeeder 北加州仓", "San Jose, CA", f"{carrier} 区域分拨中心", "区域枢纽"),
+    )
+    addr = order.get("address") or {}
+    city = str(addr.get("fCity") or "").strip() or "收货城市"
+    state = str(addr.get("fState") or "").strip()
+    zip_code = str(addr.get("fZip") or "").strip()
+    street = str(addr.get("fAddr") or "").strip()
+    recipient = str(addr.get("fName") or "").strip() or "收货人"
+    dest_city = " ".join(x for x in (city, zip_code) if x)
+    dest_region = ", ".join(x for x in (city, state) if x)
+
+    logs = order.get("statusLogs") if isinstance(order.get("statusLogs"), list) else []
+    time_by: dict[str, str] = {}
+    for log in logs:
+        status = str(log.get("status") or "").strip()
+        if status and status not in time_by and log.get("time"):
+            time_by[status] = str(log.get("time"))
+    created_at = str(order.get("createdAt") or "")
+    ship_dt = _parse_dt(time_by.get("已发货")) or _parse_dt(created_at) or datetime.now()
+    transit_dt = _parse_dt(time_by.get("运输中")) or (ship_dt + timedelta(hours=22))
+    signed_dt = _parse_dt(time_by.get("已签收")) or (transit_dt + timedelta(days=1))
+
+    steps: list[dict] = []
+    if idx >= 3:
+        steps.append({
+            "status": "已签收",
+            "time": _fmt_dt(signed_dt, time_by.get("已签收") or ""),
+            "place": dest_city,
+            "desc": f"包裹已签收，签收人：{recipient}。感谢使用 {carrier}。",
+        })
+    if idx >= 2:
+        steps.append({
+            "status": "运输中",
+            "time": _fmt_dt(transit_dt, time_by.get("运输中") or ""),
+            "place": hub_city,
+            "desc": f"包裹已到达{hub_name}，正在发往 {dest_city}。",
+        })
+    steps.append({
+        "status": "已发货",
+        "time": _fmt_dt(ship_dt, time_by.get("已发货") or ""),
+        "place": origin_city,
+        "desc": f"{carrier} 已揽收包裹，从{origin_name}发出。",
+    })
+
+    today = datetime.now().date()
+    if idx >= 3:
+        eta = f"已于 {signed_dt.strftime('%m-%d %H:%M')} 签收"
+    else:
+        eta_dt = ship_dt + timedelta(days=3)
+        if eta_dt.date() <= today:
+            eta = "预计今日送达"
+        else:
+            eta = f"预计 {eta_dt.month} 月 {eta_dt.day} 日送达"
+
+    stage = str(order.get("fulfillmentStatus") or STEP_NAMES[idx] or "")
+    return {
+        "carrier": carrier,
+        "trackingNo": tracking,
+        "stage": stage,
+        "statusIndex": idx,
+        "progress": LOGISTICS_PROGRESS[idx],
+        "origin": {"label": "发货仓", "name": origin_name, "city": origin_city},
+        "hub": {"label": "分拨中心", "name": hub_name, "city": hub_city},
+        "destination": {
+            "label": "收货地", "name": recipient + " 收货", "city": dest_city,
+            "region": dest_region, "address": street,
+        },
+        "eta": eta,
+        "updatedAt": steps[0]["time"] if steps else "",
+        "steps": steps,
+    }
 
 
 @bp.get("/orders/<order_no>")
@@ -425,6 +828,7 @@ def admin_order_detail(order_no: str):
     if not row:
         return _err("未找到该订单", 404)
     order = _admin_order(conn, row)
+    order["logisticsRoute"] = build_logistics_route(order)
     ret_rows = conn.execute(
         """SELECT r.*, o.order_no, o.email AS order_email FROM returns r
            JOIN orders o ON o.id = r.order_id WHERE r.order_id = ? ORDER BY r.id DESC""",
@@ -448,6 +852,12 @@ def admin_order_ship(order_no: str):
         return _err("物流单号不能超过 60 个字符")
     if len(carrier) > 40:
         return _err("物流公司名称过长")
+    if not carrier:
+        # 未传物流公司时按单号格式自动识别（如 SF… → 顺丰国际）
+        carrier = detect_carrier(tracking)
+    mismatch = carrier_mismatch(tracking, carrier)
+    if mismatch:
+        return _err(mismatch, 400, "carrier_mismatch")
     conn = get_db()
     row = conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone()
     if not row:
@@ -774,6 +1184,35 @@ def admin_save_product(product_id: int):
     if len(tag) > 60 or len(badge) > 60:
         return _err("标签/角标不能超过 60 个字")
 
+    # 英文前台同步：后台只编辑中文文案时，若该字段相对旧值发生了变化，
+    # 对应 *_en 列同步为后台新文案（否则英文站会一直显示旧的英文翻译，和后台改的不一致）。
+    row_name = row.get("name") or ""
+    row_desc = row.get("description") or ""
+    row_tag = row.get("tag") or ""
+    row_badge = row.get("badge") or ""
+    name_en = (row.get("name_en") or "")
+    if data.get("nameEn") is not None:
+        name_en = str(data.get("nameEn") or "").strip()
+    elif name != row_name:
+        name_en = name
+    if len(name_en) > 120:
+        return _err("商品名称不能超过 120 个字")
+    description_en = (row.get("description_en") or "")
+    if data.get("descriptionEn") is not None:
+        description_en = str(data.get("descriptionEn") or "").strip()
+    elif description != row_desc:
+        description_en = description
+    tag_en = (row.get("tag_en") or "")
+    if data.get("tagEn") is not None:
+        tag_en = str(data.get("tagEn") or "").strip()
+    elif tag != row_tag:
+        tag_en = tag
+    badge_en = (row.get("badge_en") or "")
+    if data.get("badgeEn") is not None:
+        badge_en = str(data.get("badgeEn") or "").strip()
+    elif badge != row_badge:
+        badge_en = badge
+
     images = None
     if "images" in data:
         raw_images = data.get("images")
@@ -798,6 +1237,9 @@ def admin_save_product(product_id: int):
         is_featured = 1 if feat_raw in (True, 1, "1", "true", "on") else 0
     else:
         is_featured = prev_featured
+    # 已下架商品不可能出现在首页热销区：下架时自动移出热销，避免占用 8 个名额、造成后台列表与前台不一致
+    if not on_shelf:
+        is_featured = 0
     hot_sort = int(row.get("hot_sort") or 0)
     if "hotSort" in data:
         try:
@@ -806,13 +1248,13 @@ def admin_save_product(product_id: int):
             return _err("热销排序号必须为整数")
     if is_featured and not prev_featured:
         n_feat = conn.execute(
-            "SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND id != ?", (product_id,)
+            "SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND on_shelf = 1 AND id != ?", (product_id,)
         ).fetchone()["n"]
         if n_feat >= 8:
             return _err("首页最多展示 8 个热销商品，请先在「轮播与热销」中移除其他商品")
         if "hotSort" not in data or not hot_sort:
             max_sort = conn.execute(
-                "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND id != ?",
+                "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND on_shelf = 1 AND id != ?",
                 (product_id,),
             ).fetchone()["m"]
             hot_sort = int(max_sort) + 1
@@ -823,11 +1265,11 @@ def admin_save_product(product_id: int):
     try:
         with conn:
             conn.execute(
-                """UPDATE products SET name = ?, price = ?, origin_price = ?, stock = ?, on_shelf = ?,
-                          is_featured = ?, category = ?, description = ?, tag = ?, badge = ?,
-                          hot_sort = ?, img = COALESCE(?, img) WHERE id = ?""",
-                (name, price, origin, stock, on_shelf, is_featured, category, description, tag,
-                 badge, hot_sort, new_img, product_id),
+                """UPDATE products SET name = ?, name_en = ?, price = ?, origin_price = ?, stock = ?, on_shelf = ?,
+                          is_featured = ?, category = ?, description = ?, description_en = ?, tag = ?, tag_en = ?,
+                          badge = ?, badge_en = ?, hot_sort = ?, img = COALESCE(?, img) WHERE id = ?""",
+                (name, name_en, price, origin, stock, on_shelf, is_featured, category,
+                 description, description_en, tag, tag_en, badge, badge_en, hot_sort, new_img, product_id),
             )
             if product_id == 1:
                 conn.execute("UPDATE product_variants SET stock = ? WHERE product_id = 1", (stock,))
@@ -845,6 +1287,177 @@ def admin_save_product(product_id: int):
     return jsonify({"ok": True, "product": _admin_product(row, _product_image_urls(conn, row))})
 
 
+@bp.post("/products")
+def admin_create_product():
+    """新增商品：编号取当前最大 id + 1（products.id 为 INTEGER 主键，无自增序列）。"""
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = _payload()
+    conn = get_db()
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return _err("商品名称不能为空")
+    if len(name) > 120:
+        return _err("商品名称不能超过 120 个字")
+    try:
+        price = float(data.get("price"))
+    except (TypeError, ValueError):
+        return _err("售价必须为大于 0 的数字")
+    if not math.isfinite(price) or price <= 0:
+        return _err("售价必须为大于 0 的数字")
+    price = round(price, 2)
+    origin_raw = data.get("originPrice")
+    origin = None
+    if origin_raw not in (None, "", "null"):
+        try:
+            origin = float(origin_raw)
+        except (TypeError, ValueError):
+            return _err("划线原价需为大于 0 的数字，或留空")
+        if not math.isfinite(origin) or origin <= 0:
+            return _err("划线原价需为大于 0 的数字，或留空")
+        origin = round(origin, 2)
+        if origin < price:
+            return _err("划线原价需大于或等于售价")
+    try:
+        stock_f = float(data.get("stock"))
+    except (TypeError, ValueError):
+        return _err("库存数量必须为不小于 0 的整数")
+    if not math.isfinite(stock_f) or stock_f < 0 or int(stock_f) != stock_f:
+        return _err("库存数量必须为不小于 0 的整数")
+    stock = int(stock_f)
+    if stock > 999999:
+        return _err("库存数量过大")
+    category = str(data.get("category") or "").strip()
+    if not category or not conn.execute("SELECT 1 FROM categories WHERE slug = ?", (category,)).fetchone():
+        return _err("请选择有效的所属品类")
+    description = str(data.get("description") or "").strip()
+    if len(description) > 2000:
+        return _err("商品描述不能超过 2000 字")
+    tag = str(data.get("tag") or "").strip()
+    badge = str(data.get("badge") or "").strip()
+    if len(tag) > 60 or len(badge) > 60:
+        return _err("标签/角标不能超过 60 个字")
+    # 英文列：未单独提供英文文案时与中文一致，保证英文前台立刻能看到新增/修改内容
+    name_en = str(data.get("nameEn") or "").strip() or name
+    if len(name_en) > 120:
+        return _err("商品名称不能超过 120 个字")
+    description_en = str(data.get("descriptionEn") or "").strip() or description
+    tag_en = str(data.get("tagEn") or "").strip() or tag
+    badge_en = str(data.get("badgeEn") or "").strip() or badge
+    raw_images = data.get("images")
+    if not isinstance(raw_images, list):
+        return _err("商品图片列表格式不正确")
+    images = []
+    for item in raw_images:
+        url = item.get("url") if isinstance(item, dict) else item
+        url = str(url or "").strip()
+        if url and url not in images:
+            images.append(url)
+    if not images:
+        return _err("至少保留一张商品图片")
+    if len(images) > 12:
+        return _err("单个商品最多保存 12 张图片")
+    on_raw = data.get("onShelf", True)
+    on_shelf = 1 if on_raw in (True, 1, "1", "true", "on") else 0
+    is_featured = 1 if data.get("isFeatured") in (True, 1, "1", "true", "on") else 0
+    if not on_shelf:
+        is_featured = 0  # 下架商品不进首页热销
+    if is_featured:
+        n_feat = conn.execute("SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND on_shelf = 1").fetchone()["n"]
+        if n_feat >= 8:
+            return _err("首页最多展示 8 个热销商品，请先在「轮播与热销」中移除其他商品")
+    try:
+        with conn:
+            nid = int(conn.execute("SELECT COALESCE(MAX(id), 0) + 1 AS nid FROM products").fetchone()["nid"])
+            newest = int(conn.execute("SELECT COALESCE(MAX(newest), 0) + 1 AS m FROM products").fetchone()["m"])
+            hot_sort = 0
+            if is_featured:
+                hot_sort = int(conn.execute(
+                    "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND on_shelf = 1"
+                ).fetchone()["m"]) + 1
+            conn.execute(
+                """INSERT INTO products(id, category, name, name_en, price, origin_price, img, sales, newest,
+                          pet, multi, cap, rating, badge, badge_en, tag, tag_en, description, description_en,
+                          stock, is_featured, is_addon, on_shelf, hot_sort)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, '通用', '单宠', '3L 以下', 4.8, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)""",
+                (nid, category, name, name_en, price, origin, images[0], newest,
+                 badge, badge_en, tag, tag_en, description, description_en, stock, is_featured, on_shelf, hot_sort),
+            )
+            for idx, url in enumerate(images, start=1):
+                conn.execute(
+                    "INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, ?)",
+                    (nid, url, name, idx),
+                )
+    except Exception:
+        conn.rollback()
+        raise
+    row = conn.execute("SELECT * FROM products WHERE id = ?", (nid,)).fetchone()
+    return jsonify({"ok": True, "product": _admin_product(row, _product_image_urls(conn, row))}), 201
+
+
+@bp.delete("/products/<int:product_id>")
+def admin_delete_product(product_id: int):
+    """删除商品：存在订单 / 购物车引用时拒绝（引导改为下架），其余关联图片 / 规格 / 评论级联删除。"""
+    user, err = _admin_or_error()
+    if err:
+        return err
+    conn = get_db()
+    row = conn.execute("SELECT id, name FROM products WHERE id = ?", (product_id,)).fetchone()
+    if not row:
+        return _err("未找到该商品", 404)
+    refs_order = conn.execute("SELECT COUNT(*) AS n FROM order_items WHERE product_id = ?", (product_id,)).fetchone()["n"]
+    refs_cart = conn.execute("SELECT COUNT(*) AS n FROM cart_items WHERE product_id = ?", (product_id,)).fetchone()["n"]
+    if refs_order or refs_cart:
+        return _err(
+            "该商品存在 %d 条订单 / 购物车记录，无法删除；可改为「下架」" % (int(refs_order) + int(refs_cart)), 400
+        )
+    try:
+        conn.execute("DELETE FROM products WHERE id = ?", (product_id,))
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        return _err("该商品仍被订单或购物车引用，无法删除；可改为「下架」", 400)
+    return jsonify({"ok": True, "deleted": product_id})
+
+
+@bp.post("/products/batch-shelf")
+def admin_batch_shelf_products():
+    """批量上架 / 下架。"""
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = _payload()
+    raw_ids = data.get("ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        return _err("缺少需要操作的商品 ID")
+    ids = []
+    for v in raw_ids:
+        try:
+            pid = int(v)
+        except (TypeError, ValueError):
+            continue
+        if pid not in ids:
+            ids.append(pid)
+    if not ids:
+        return _err("缺少需要操作的商品 ID")
+    on_shelf = 1 if data.get("onShelf") in (True, 1, "1", "true", "on") else 0
+    conn = get_db()
+    updated = 0
+    for pid in ids:
+        row = conn.execute("SELECT id FROM products WHERE id = ?", (pid,)).fetchone()
+        if not row:
+            continue
+        if on_shelf:
+            conn.execute("UPDATE products SET on_shelf = 1 WHERE id = ?", (pid,))
+        else:
+            # 下架同时移出首页热销，保证首页热销区名额与后台“轮播与热销”列表一致
+            conn.execute("UPDATE products SET on_shelf = 0, is_featured = 0, hot_sort = 0 WHERE id = ?", (pid,))
+        updated += 1
+    conn.commit()
+    return jsonify({"ok": True, "updated": updated, "onShelf": bool(on_shelf)})
+
+
 @bp.post("/products/<int:product_id>/toggle")
 def admin_toggle_product(product_id: int):
     user, err = _admin_or_error()
@@ -855,7 +1468,12 @@ def admin_toggle_product(product_id: int):
     if not row:
         return _err("未找到该商品", 404)
     new_val = 0 if int(row.get("on_shelf", 1) or 0) == 1 else 1
-    conn.execute("UPDATE products SET on_shelf = ? WHERE id = ?", (new_val, product_id))
+    if new_val:
+        conn.execute("UPDATE products SET on_shelf = 1 WHERE id = ?", (product_id,))
+    else:
+        conn.execute(
+            "UPDATE products SET on_shelf = 0, is_featured = 0, hot_sort = 0 WHERE id = ?", (product_id,)
+        )
     conn.commit()
     row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
     return jsonify({"ok": True, "product": _admin_product(row)})
@@ -1098,7 +1716,7 @@ def _admin_users_payload(conn) -> dict:
     users = conn.execute(
         "SELECT * FROM users WHERE is_admin = 0 ORDER BY id ASC"
     ).fetchall()
-    orders = conn.execute("SELECT user_id, email, total, status FROM orders").fetchall()
+    orders = conn.execute("SELECT user_id, email, total, status, pay_status FROM orders").fetchall()
     out = []
     for u in users:
         em = (u["email"] or "").lower()
@@ -1107,7 +1725,13 @@ def _admin_users_payload(conn) -> dict:
             if (o["user_id"] is not None and o["user_id"] == u["id"])
             or (o["email"] or "").lower() == em
         ]
-        spent = sum(float(o["total"] or 0) for o in mine if (o["status"] or "") != "已退款")
+        # 只统计真正成交的订单（已支付且未取消/未退款），与看板“成交订单/成交金额”口径一致；
+        # 未支付、已取消、已退款的订单不再计入“累计实付”
+        effective = [
+            o for o in mine
+            if (o.get("pay_status") or "") == "paid" and (o.get("status") or "") not in ("已取消", "已退款")
+        ]
+        spent = sum(float(o["total"] or 0) for o in effective)
         out.append({
             "id": u["id"],
             "name": u["name"],
@@ -1116,7 +1740,7 @@ def _admin_users_payload(conn) -> dict:
             "role": "buyer",
             "status": u.get("status") or "active",
             "createdAt": (u.get("created_at") or "")[:16],
-            "orderCount": len(mine),
+            "orderCount": len(effective),
             "totalSpent": money(spent),
         })
     subs = [
@@ -1314,7 +1938,9 @@ def _admin_banner(row) -> dict:
     return {
         "id": row["id"],
         "title": row.get("title") or "",
+        "titleEn": row.get("title_en") or "",
         "subtitle": row.get("subtitle") or "",
+        "subtitleEn": row.get("subtitle_en") or "",
         "image": row.get("image") or "",
         "imgUrl": img_url(row.get("image") or ""),
         "linkUrl": row.get("link_url") or "",
@@ -1348,6 +1974,22 @@ def _validate_banner(data: dict, conn, existing=None):
 
     title = str(pick("title", "title", "")).strip()
     subtitle = str(pick("subtitle", "subtitle", "")).strip()
+    # 英文列同步：后台改了中文标题/副标题且未单独提供英文时，把英文列同步为新文案，
+    # 避免英文首页仍展示旧的英文翻译（与后台看到的不一致）。
+    old_title = (existing.get("title") or "") if existing is not None else None
+    old_subtitle = (existing.get("subtitle") or "") if existing is not None else None
+    if data.get("titleEn") is not None:
+        title_en = str(data.get("titleEn") or "").strip()
+    elif existing is not None and title == old_title:
+        title_en = existing.get("title_en") or ""
+    else:
+        title_en = title
+    if data.get("subtitleEn") is not None:
+        subtitle_en = str(data.get("subtitleEn") or "").strip()
+    elif existing is not None and subtitle == old_subtitle:
+        subtitle_en = existing.get("subtitle_en") or ""
+    else:
+        subtitle_en = subtitle
     image = str(pick("image", "image", "")).strip()
     if "linkUrl" in data:
         link_url = str(data.get("linkUrl") or "").strip()
@@ -1364,6 +2006,10 @@ def _validate_banner(data: dict, conn, existing=None):
     if len(title) > 120:
         return None, _err("标题不能超过 120 个字")
     if len(subtitle) > 200:
+        return None, _err("副标题不能超过 200 个字")
+    if len(title_en) > 120:
+        return None, _err("标题不能超过 120 个字")
+    if len(subtitle_en) > 200:
         return None, _err("副标题不能超过 200 个字")
     if not link_url:
         link_url = "/products"
@@ -1390,8 +2036,8 @@ def _validate_banner(data: dict, conn, existing=None):
     else:
         enabled = 1
     return {
-        "title": title, "subtitle": subtitle, "image": image,
-        "link_url": link_url, "sort_order": sort_order, "enabled": enabled,
+        "title": title, "title_en": title_en, "subtitle": subtitle, "subtitle_en": subtitle_en,
+        "image": image, "link_url": link_url, "sort_order": sort_order, "enabled": enabled,
     }, None
 
 
@@ -1405,9 +2051,10 @@ def admin_banner_create():
     if verr:
         return verr
     row = conn.execute(
-        """INSERT INTO banners(title, subtitle, image, link_url, sort_order, enabled)
-           VALUES (?, ?, ?, ?, ?, ?) RETURNING *""",
-        (vals["title"], vals["subtitle"], vals["image"], vals["link_url"], vals["sort_order"], vals["enabled"]),
+        """INSERT INTO banners(title, title_en, subtitle, subtitle_en, image, link_url, sort_order, enabled)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *""",
+        (vals["title"], vals["title_en"], vals["subtitle"], vals["subtitle_en"],
+         vals["image"], vals["link_url"], vals["sort_order"], vals["enabled"]),
     ).fetchone()
     conn.commit()
     return jsonify({"ok": True, "banner": _admin_banner(row)}), 201
@@ -1426,9 +2073,11 @@ def admin_banner_update(bid: int):
     if verr:
         return verr
     row = conn.execute(
-        """UPDATE banners SET title = ?, subtitle = ?, image = ?, link_url = ?, sort_order = ?, enabled = ?
+        """UPDATE banners SET title = ?, title_en = ?, subtitle = ?, subtitle_en = ?, image = ?, link_url = ?,
+                  sort_order = ?, enabled = ?
            WHERE id = ? RETURNING *""",
-        (vals["title"], vals["subtitle"], vals["image"], vals["link_url"], vals["sort_order"], vals["enabled"], bid),
+        (vals["title"], vals["title_en"], vals["subtitle"], vals["subtitle_en"], vals["image"],
+         vals["link_url"], vals["sort_order"], vals["enabled"], bid),
     ).fetchone()
     conn.commit()
     return jsonify({"ok": True, "banner": _admin_banner(row)})
@@ -1496,7 +2145,7 @@ def admin_hot_products():
         return err
     conn = get_db()
     featured_rows = conn.execute(
-        "SELECT * FROM products WHERE is_featured = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
+        "SELECT * FROM products WHERE is_featured = 1 AND on_shelf = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
     ).fetchall()
     avail_rows = conn.execute(
         "SELECT * FROM products WHERE is_featured = 0 AND on_shelf = 1 ORDER BY sales DESC, id ASC"
@@ -1527,9 +2176,11 @@ def admin_product_feature(product_id: int):
         want = not bool(row.get("is_featured"))
     hot_sort = int(row.get("hot_sort") or 0)
     if want:
+        if not row.get("on_shelf"):
+            return _err("该商品已下架，请先上架后再设为首页热销")
         if not row.get("is_featured"):
             n_feat = conn.execute(
-                "SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND id != ?", (product_id,)
+                "SELECT COUNT(*) AS n FROM products WHERE is_featured = 1 AND on_shelf = 1 AND id != ?", (product_id,)
             ).fetchone()["n"]
             if n_feat >= 8:
                 return _err("首页最多展示 8 个热销商品，请先移除其他商品")
@@ -1540,7 +2191,7 @@ def admin_product_feature(product_id: int):
                     return _err("热销排序号必须为整数")
             else:
                 max_sort = conn.execute(
-                    "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND id != ?",
+                    "SELECT COALESCE(MAX(hot_sort), 0) AS m FROM products WHERE is_featured = 1 AND on_shelf = 1 AND id != ?",
                     (product_id,),
                 ).fetchone()["m"]
                 hot_sort = int(max_sort) + 1
@@ -1559,7 +2210,7 @@ def admin_product_feature(product_id: int):
 
 def _featured_ordered(conn):
     return conn.execute(
-        "SELECT * FROM products WHERE is_featured = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
+        "SELECT * FROM products WHERE is_featured = 1 AND on_shelf = 1 ORDER BY hot_sort ASC, id = 1 DESC, sales DESC"
     ).fetchall()
 
 
@@ -1578,7 +2229,7 @@ def admin_product_hot_sort(product_id: int):
     row = conn.execute("SELECT * FROM products WHERE id = ?", (product_id,)).fetchone()
     if not row:
         return _err("未找到该商品", 404)
-    if not row.get("is_featured"):
+    if not row.get("is_featured") or not row.get("on_shelf"):
         return _err("该商品当前不在热销列表中")
     move = str(data.get("move") or "").strip().lower()
     if move in ("up", "down"):
@@ -1928,11 +2579,7 @@ def seed_demo_data(conn) -> dict:
         ([(16, 3)], ""),
         ([(1, 1)], "WELCOME"),
     ]
-    buyers = [
-        ("王女士", "wang.mei@example.com"), ("李先生", "li.lei@example.com"),
-        ("张女士", "zhang.yu@example.com"), ("陈先生", "chen.h@example.com"),
-        ("赵女士", "zhao.lin@example.com"), ("周先生", "zhou.k@example.com"),
-    ]
+    buyers = DEMO_BUYERS
     # (status_index, days_ago, hour) for 24 orders: idx0=8, idx1=6, idx2=5, idx3=5
     plan = (
         [(0, 0, 9 + i) for i in range(8)]
@@ -1942,6 +2589,11 @@ def seed_demo_data(conn) -> dict:
     )
     today = datetime.now()
     now = _now()
+    # 演示订单的折扣必须按当前优惠码表实时计算（后台改过折扣比例/满减额/门槛/过期/停用后要跟着变），
+    # 并像真实成交一样累计 used_count，不能再用写死的 10% / $20。
+    coupon_rows = {r["code"]: r for r in conn.execute("SELECT * FROM coupons").fetchall()}
+    today_iso = date.today().isoformat()
+    coupon_used_delta: dict[str, int] = {}
     seq_box: dict = {}
     inserted_orders = 0
     inserted_order_nos = []
@@ -1956,12 +2608,32 @@ def seed_demo_data(conn) -> dict:
         order_no = _next_demo_order_no(conn, day_str, seq_box)
         subtotal = round(sum(prices.get(pid, 0.0) * qty for pid, qty in items_spec), 2)
         discount = 0.0
-        if coupon == "PURR10":
-            discount = round(subtotal * 0.10, 2)
-        elif coupon == "WELCOME" and subtotal > 0:
-            discount = min(subtotal, 20.0)
+        if coupon:
+            c = coupon_rows.get(coupon)
+            usable = bool(c) and int(c.get("active") or 0) == 1
+            if usable:
+                exp = (c.get("expires_at") or "").strip()
+                if exp and exp < today_iso:
+                    usable = False
+            if usable and c.get("max_uses"):
+                already = int(c.get("used_count") or 0) + coupon_used_delta.get(coupon, 0)
+                if already >= int(c["max_uses"]):
+                    usable = False
+            if usable and subtotal < float(c.get("min_subtotal") or 0):
+                usable = False
+            if usable and subtotal > 0:
+                if c["type"] == "percent":
+                    discount = min(subtotal, round(subtotal * float(c["value"]) / 100.0, 2))
+                else:
+                    discount = min(subtotal, round(float(c["value"]), 2))
+                if discount > 0:
+                    coupon_used_delta[coupon] = coupon_used_delta.get(coupon, 0) + 1
+                else:
+                    coupon = ""
+            else:
+                coupon = ""
         total = round(subtotal - discount, 2)
-        name, email = buyers[i % len(buyers)]
+        name, email, phone, state, city, zip_code, street, country = buyers[i % len(buyers)]
         pay_m = ["paypal", "alipay", "wechat"][i % 3]
         pay_n = {"wechat": "微信支付", "alipay": "支付宝支付", "paypal": "PayPal"}[pay_m]
         tracking = ""
@@ -1969,8 +2641,8 @@ def seed_demo_data(conn) -> dict:
         logs = [{"status": "已下单", "time": ts}]
         base_dt = datetime.strptime(ts, "%Y-%m-%d %H:%M:%S")
         if idx >= 1:
-            tracking = "SF" + str(7000000000 + i * 137).zfill(10)
-            carrier = CARRIERS[i % 4]
+            carrier = CARRIERS[i % len(CARRIERS)]
+            tracking = demo_tracking_no(carrier, i)
             logs.append({"status": "已发货", "time": (base_dt + timedelta(hours=5)).strftime("%Y-%m-%d %H:%M:%S")})
         if idx >= 2:
             logs.append({"status": "运输中", "time": (base_dt + timedelta(days=1)).strftime("%Y-%m-%d %H:%M:%S")})
@@ -1984,12 +2656,11 @@ def seed_demo_data(conn) -> dict:
                 payment_method, payment_name, subtotal, discount, shipping, total, coupon_code,
                 status, status_index, tracking_no, shipping_carrier, status_logs_json, created_at,
                 pay_status, pay_channel, paid_at)
-               VALUES (?, NULL, '', ?, ?, ?, ?, '美国', 'California', 'San Jose', '95112', ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?,
-                       'paid', ?, ?)
+               VALUES (?, NULL, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, 'paid', ?, ?)
                RETURNING id""",
             (
-                order_no, demo_vid, email, name, f"+1 555 010 {(1000 + i * 7) % 10000:04d}",
-                f"{100 + i} Demo Street", pay_m, pay_n, subtotal, discount, total,
+                order_no, demo_vid, email, name, phone, country, state, city, zip_code, street,
+                pay_m, pay_n, subtotal, discount, total,
                 coupon, status_name, idx, tracking, carrier,
                 json.dumps(logs, ensure_ascii=False), ts, pay_m, ts,
             ),
@@ -2054,6 +2725,9 @@ def seed_demo_data(conn) -> dict:
         "INSERT INTO events(event, payload, created_at) VALUES (?, ?, ?)",
         [(ev, pl, now) for ev, pl in events],
     )
+    # 演示订单使用的优惠码同步累计已用次数，和优惠码列表里的「已用/上限」保持一致
+    for code, n in coupon_used_delta.items():
+        conn.execute("UPDATE coupons SET used_count = used_count + ? WHERE code = ?", (n, code))
     conn.commit()
     return {"orders": inserted_orders, "returns": inserted_returns, "events": len(events)}
 
@@ -2071,14 +2745,14 @@ def reset_business_data(conn) -> None:
     # 1) 商品恢复初始值（含分类、图片、描述、标签、上下架、热门标记）
     for p in seed_products:
         conn.execute(
-            """UPDATE products SET category = ?, name = ?, price = ?, origin_price = ?, img = ?,
+            """UPDATE products SET category = ?, name = ?, name_en = ?, price = ?, origin_price = ?, img = ?,
                       description = ?, tag = ?, badge = ?, stock = ?, sales = ?,
                       description_en = ?, tag_en = ?, badge_en = ?,
-                      newest = ?, on_shelf = 1, hot_sort = 0, is_featured = ?, is_addon = ? WHERE id = ?""",
-            (p["category"], p["name"], p["price"], p["origin_price"], p["img"],
+                      newest = ?, on_shelf = ?, hot_sort = 0, is_featured = ?, is_addon = ? WHERE id = ?""",
+            (p["category"], p["name"], p.get("name_en", ""), p["price"], p["origin_price"], p["img"],
              p["description"], p["tag"], p["badge"], p["stock"], p["sales"],
              p.get("description_en", ""), p.get("tag_en", ""), p.get("badge_en", ""),
-             p["newest"], p["is_featured"], p["is_addon"], p["id"]),
+             p["newest"], int(p.get("on_shelf", 1) or 0), p["is_featured"], p["is_addon"], p["id"]),
         )
         if p["id"] == 1:
             for _color, _size, label, _sku, vprice, vstock, _is_default in PRODUCT_1_VARIANTS:
@@ -2092,6 +2766,13 @@ def reset_business_data(conn) -> None:
                 "UPDATE product_variants SET stock = ? WHERE product_id = ?", (p["stock"], p["id"])
             )
 
+    # 1.5) 删除后台新增的非种子商品（订单/购物车已清空，图片/规格/评论级联删除）。
+    #      否则这些商品仍挂在新增品类下，下一步删除品类会触发外键冲突导致重置 500，且“重置”后前台仍残留这些商品。
+    seed_ids = {p["id"] for p in seed_products}
+    for row in conn.execute("SELECT id FROM products").fetchall():
+        if row["id"] not in seed_ids:
+            conn.execute("DELETE FROM products WHERE id = ?", (row["id"],))
+
     # 2) 品类恢复初始 3 个，删除演示中新增的空品类（此时商品已改回初始分类）
     for slug, name, name_en, sort_order in seed_categories:
         conn.execute(
@@ -2104,7 +2785,7 @@ def reset_business_data(conn) -> None:
         if row["slug"] not in seed_slugs:
             conn.execute("DELETE FROM categories WHERE slug = ?", (row["slug"],))
 
-    # 3) 商品多图恢复初始种子（商品 1 三张演示图 + 其余商品主图，再补两张演示细节图）
+    # 3) 商品多图恢复初始种子（商品 1 三张演示图 + 其余商品主图 + 各自 2 张 story 场景/细节图）
     conn.execute("DELETE FROM product_images")
     for pid, url, alt, sort_order in PRODUCT_IMAGES:
         conn.execute(
@@ -2117,7 +2798,7 @@ def reset_business_data(conn) -> None:
                 "INSERT INTO product_images(product_id, url, alt, sort_order) VALUES (?, ?, ?, 1)",
                 (p["id"], p["img"], p["name"]),
             )
-    ensure_demo_multi_images(conn)
+    ensure_product_gallery(conn)
 
     # 4) 评论恢复初始 59 条种子评论（清掉演示中买家发表的测试评论）
     conn.execute("DELETE FROM reviews")

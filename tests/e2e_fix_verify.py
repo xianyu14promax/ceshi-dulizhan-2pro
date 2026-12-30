@@ -221,7 +221,7 @@ def main() -> int:
             assert s_cancel["orderCount"] == 0 and s_cancel["revenue"] == 0.0 and s_cancel["conversionRate"] == 0.0 and s_cancel["purchaseOrders"] == 0
             report["stats"]["after_cancel"] = {k: s_cancel[k] for k in ("visitors", "orderCount", "revenue", "conversionRate", "cartAbandonRate", "purchaseOrders", "purchaseUsers")}
 
-            # 同一访客真实支付 2 笔（商品 2 ×2 = 218.00）
+            # 同一访客真实支付 2 笔（商品 2 ×2 = 238.00，单价 $119）
             for _ in range(2):
                 buyer_post("/api/cart/items", {"product_id": 2, "variant": "", "qty": 1})
                 o = buyer_post("/api/orders", {**ADDR, "payment_method": "wechat", "vid": vid_a})
@@ -229,7 +229,7 @@ def main() -> int:
                 assert res.get("firstPaid") is True, res
             s_paid = stats()
             db_n, db_total = db_effective_paid()
-            assert s_paid["orderCount"] == 2 == db_n and s_paid["revenue"] == 218.0 == db_total, (s_paid, db_n, db_total)
+            assert s_paid["orderCount"] == 2 == db_n and s_paid["revenue"] == 238.0 == db_total, (s_paid, db_n, db_total)
             assert s_paid["conversionRate"] == 100.0 and s_paid["cartAbandonRate"] == 0.0, s_paid
             assert s_paid["purchaseOrders"] == 2 and s_paid["purchaseUsers"] == 1 and s_paid["visitors"] == 1
             assert s_paid["funnel"][-1]["name"] == "支付成功" and s_paid["funnel"][-1]["users"] == 1
@@ -245,7 +245,7 @@ def main() -> int:
             b2.evaluate("() => PF.track('begin_checkout', {value: 89, items: 1})")
             b2.wait_for_timeout(500)
             s_two = stats()
-            assert (s_two["visitors"], s_two["checkoutUsers"], s_two["orderCount"], s_two["revenue"], s_two["conversionRate"], s_two["cartAbandonRate"]) == (2, 2, 2, 218.0, 50.0, 50.0), s_two
+            assert (s_two["visitors"], s_two["checkoutUsers"], s_two["orderCount"], s_two["revenue"], s_two["conversionRate"], s_two["cartAbandonRate"]) == (2, 2, 2, 238.0, 50.0, 50.0), s_two
             assert s_two["conversionRate"] <= 100 and s_two["cartAbandonRate"] <= 100
             report["stats"]["with_second_unpaid_visitor"] = {k: s_two[k] for k in ("visitors", "checkoutUsers", "orderCount", "revenue", "conversionRate", "cartAbandonRate", "purchaseOrders", "purchaseUsers")}
             b2ctx.close()

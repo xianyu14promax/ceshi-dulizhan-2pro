@@ -14,13 +14,17 @@ from .services import (
     category_rows,
     create_order,
     create_return,
+    featured_products,
     get_address,
     get_prefs,
     get_product,
     get_subscription,
+    hot_reviews,
+    list_faqs,
     list_orders,
     list_products,
     list_returns,
+    list_shipping_methods,
     remove_cart_item,
     save_address,
     save_prefs,
@@ -41,7 +45,16 @@ def _error(message: str, status: int = 400):
 
 
 def _uid() -> int | None:
-    return session.get("user_id")
+    """当前登录买家 ID；账号被管理员禁用/删除后旧会话立即失效（与后台鉴权口径一致）。"""
+    uid = session.get("user_id")
+    if not uid:
+        return None
+    row = get_db().execute("SELECT status FROM users WHERE id = ?", (uid,)).fetchone()
+    if not row or (row.get("status") or "active") != "active":
+        session.pop("user_id", None)
+        session.pop("admin_role", None)
+        return None
+    return uid
 
 
 def _current_user(conn):
@@ -104,6 +117,69 @@ def product_detail(product_id: int):
     return jsonify({"ok": True, "product": product})
 
 
+# ---------------------------------------------------------------------------
+# 各页面 AJAX 动态加载的 JSON 接口（数据全部来自数据库，字段与表结构一致）
+# ---------------------------------------------------------------------------
+
+@bp.get("/home/hot-products")
+def home_hot_products():
+    """首页热销商品区：products + product_variants 序列化后的字段。"""
+    return jsonify({"ok": True, "items": featured_products(get_db(), getattr(g, "lang", "zh"))})
+
+
+@bp.get("/home/reviews")
+def home_reviews():
+    """首页用户评价区：reviews JOIN products，支持 ?limit= 参数。"""
+    limit = request.args.get("limit", type=int) or 6
+    limit = max(1, min(limit, 24))
+    return jsonify({"ok": True, "reviews": hot_reviews(get_db(), limit, getattr(g, "lang", "zh"))})
+
+
+@bp.get("/about")
+def about_data():
+    """关于页买家口碑区：精选评价 + 评价总数/平均分。"""
+    conn = get_db()
+    stats = conn.execute(
+        """SELECT COUNT(*) AS n, AVG(r.rating) AS avg_rating
+           FROM reviews r JOIN products p ON p.id = r.product_id
+           WHERE r.status = 'visible' AND p.on_shelf = 1"""
+    ).fetchone()
+    return jsonify({
+        "ok": True,
+        "reviews": hot_reviews(conn, 3, getattr(g, "lang", "zh")),
+        "review_count": int(stats["n"] or 0),
+        "review_avg": round(float(stats["avg_rating"] or 0), 1),
+    })
+
+
+@bp.get("/products/<int:product_id>/reviews")
+def product_reviews_list(product_id: int):
+    """商品详情页评价列表：按商品 ID（参数）异步加载 reviews 表。"""
+    conn = get_db()
+    row = conn.execute("SELECT id FROM products WHERE id = ?", (product_id,)).fetchone()
+    if not row:
+        return _error("商品不存在", 404)
+    rows = conn.execute(
+        "SELECT * FROM reviews WHERE product_id = ? AND status = 'visible' ORDER BY is_featured DESC, id DESC",
+        (product_id,),
+    ).fetchall()
+    reviews = [_localize_review(dict(r), getattr(g, "lang", "zh")) for r in rows]
+    return jsonify({"ok": True, "product_id": product_id, "total": len(reviews), "reviews": reviews})
+
+
+@bp.get("/faqs")
+def faqs_list():
+    """客服中心 FAQ：支持 ?cat=orders|shipping|returns|product 按分类加载。"""
+    cat = (request.args.get("cat") or request.args.get("category") or "all").strip()
+    return jsonify({"ok": True, "category": cat, "items": list_faqs(get_db(), cat, getattr(g, "lang", "zh"))})
+
+
+@bp.get("/shipping-methods")
+def shipping_methods_list():
+    """政策页配送与物流表格：shipping_methods 表。"""
+    return jsonify({"ok": True, "items": list_shipping_methods(get_db(), getattr(g, "lang", "zh"))})
+
+
 @bp.post("/products/<int:product_id>/reviews")
 def product_review_create(product_id: int):
     """买家发表商品评价：作者身份强制取自登录 session，不信前端传入的 author。"""
@@ -136,11 +212,19 @@ def product_review_create(product_id: int):
     addr = conn.execute("SELECT city, state FROM addresses WHERE user_id = ?", (user["id"],)).fetchone()
     if addr and (addr.get("city") or addr.get("state")):
         location = " · ".join([x for x in (addr.get("city"), addr.get("state")) if x])
+    # 「已购用户」标签必须基于真实已支付订单，未买过的注册买家不能冒充已购
+    bought = conn.execute(
+        """SELECT 1 FROM order_items oi JOIN orders o ON o.id = oi.order_id
+           WHERE oi.product_id = ? AND o.user_id = ? AND o.pay_status = 'paid'
+             AND o.status NOT IN ('已取消', '已退款') LIMIT 1""",
+        (product_id, user["id"]),
+    ).fetchone()
+    variant_label = "已购用户" if bought else "注册买家"
     row = conn.execute(
         """INSERT INTO reviews(product_id, author, avatar, location, rating, text, variant_label, is_featured, status)
            VALUES (?, ?, ?, ?, ?, ?, ?, 0, 'visible')
            RETURNING *""",
-        (product_id, author, avatar, location, float(rating), text, "已购用户"),
+        (product_id, author, avatar, location, float(rating), text, variant_label),
     ).fetchone()
     conn.commit()
     review = _localize_review(dict(row), getattr(g, "lang", "zh"))

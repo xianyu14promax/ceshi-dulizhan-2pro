@@ -300,6 +300,8 @@
   .coupon-hint { font-size: 11.5px; color: #9aa29d; margin-top: 7px; display: none; }
   .coupon-hint.ok { display: block; color: #5d8570; }
   .coupon-hint.err { display: block; color: #B42318; }
+  /* hidden 属性优先：空购物车或没有下架商品时不显示红色提示 */
+  .coupon-hint[hidden] { display: none !important; }
   .total-row {
     display: flex; align-items: baseline; gap: 9px;
     margin: 14px 0 12px;

@@ -12,7 +12,7 @@
       <a href="{{ url_for('views.home') }}" class="{{ 'active' if active_page == 'home' else '' }}">{{ t.nav_home }}</a>
       <a href="{{ url_for('views.products') }}" class="{{ 'active' if active_page == 'products' and request.args.get('cat') != 'parts' else '' }}">{{ t.nav_products }}</a>
       <a href="{{ url_for('views.products', cat='parts') }}">{{ t.nav_parts }}</a>
-      <a href="{{ url_for('views.policy') }}#support">{{ t.nav_support }}</a>
+      <a href="{{ url_for('views.support') }}" class="{{ 'active' if active_page == 'support' else '' }}">{{ t.nav_support }}</a>
       <a href="{{ url_for('views.about') }}" class="{{ 'active' if active_page == 'about' else '' }}">{{ t.nav_about }}</a>
       <a href="{{ url_for('views.account') }}" class="{{ 'active' if active_page == 'account' else '' }}">{{ t.nav_account }}</a>
     </nav>

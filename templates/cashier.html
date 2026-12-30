@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
 {% block content %}
 <main class="container cashier-page" id="cashierPage">
-  <h1 class="section-title">{{ t.cashier_title }}</h1>
+  <h1 class="section-title pf-load-up">{{ t.cashier_title }}</h1>
 
   {% if cashier_error %}
-  <div class="card cashier-card">
+  <div class="card cashier-card pf-load-up" style="--d: 90ms">
     <div class="cashier-result err" id="cashierErrorBox">
       <div class="cashier-icon">!</div>
       <h3>{{ t.cashier_error_title }}</h3>
@@ -14,7 +14,7 @@
   </div>
   {% else %}
   <div class="cashier-grid">
-    <section class="card cashier-card" id="cashierCard"
+    <section class="card cashier-card pf-load-up" id="cashierCard" style="--d: 90ms"
              data-order-no="{{ order.order_no }}"
              data-total="{{ '%.2f'|format(order.total) }}"
              data-channel="{{ order.pay_channel if order.pay_channel in ['wechat', 'alipay', 'paypal'] else 'wechat' }}">
@@ -41,7 +41,7 @@
           <button type="button" class="cashier-channel" data-channel="paypal" role="radio">PayPal</button>
         </div>
 
-        <div class="cashier-qr-wrap">
+        <div class="cashier-qr-wrap pf-load-pop" style="--d: 360ms">
           <canvas id="cashierQr" width="250" height="250" aria-label="{{ t.cashier_qr_aria }}"></canvas>
           <div class="cashier-qr-note">{{ t.cashier_qr_note }}</div>
         </div>
@@ -80,7 +80,7 @@
       {% endif %}
     </section>
 
-    <aside class="card cashier-side">
+    <aside class="card cashier-side pf-load-right" style="--d: 200ms">
       <h3>{{ t.cashier_side_title }}</h3>
       <p>{{ t.cashier_side_p1 }}</p>
       <ol>

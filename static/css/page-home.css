@@ -547,7 +547,48 @@
     opacity: 0; pointer-events: none; transition: all .28s; z-index: 60;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
-  .reveal { opacity: 1; transform: none; }
+
+  /* ================= 入场动画 ================= */
+  @keyframes homeHeroZoom { from { transform: scale(1.18); } to { transform: scale(1); } }
+  @keyframes homeLineIn { from { opacity: 0; transform: translateY(118%) rotate(2deg); } to { opacity: 1; transform: none; } }
+  @keyframes homeFadeBlur { from { opacity: 0; filter: blur(10px); transform: translateY(22px); } to { opacity: 1; filter: blur(0); transform: none; } }
+  @keyframes homeCtaIn { from { opacity: 0; transform: translateY(24px) scale(.88); } to { opacity: 1; transform: none; } }
+  @keyframes homeLineGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @keyframes homeRevealUp {
+    from { opacity: 0; transform: translateY(48px) scale(.97); filter: blur(7px); }
+    to { opacity: 1; transform: none; filter: blur(0); }
+  }
+
+  .hero-line { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+  .hero-line-in { display: block; will-change: transform; }
+  .hero-slide.active .hero-media { animation: homeHeroZoom 3.2s cubic-bezier(.22, .61, .36, 1) both; }
+  .hero-slide.active .hero-line-in { animation: homeLineIn 1.05s cubic-bezier(.22, .61, .36, 1) backwards; }
+  .hero-slide.active .hero-line:nth-child(1) .hero-line-in { animation-delay: .15s; }
+  .hero-slide.active .hero-line:nth-child(2) .hero-line-in { animation-delay: .38s; }
+  .hero-slide.active .hero-line:nth-child(3) .hero-line-in { animation-delay: .60s; }
+  .hero-slide.active .hero-copy .hero-sub { animation: homeFadeBlur 1s cubic-bezier(.22, .61, .36, 1) .78s backwards; }
+  .hero-slide.active .hero-copy .hero-cta { animation: homeCtaIn .9s cubic-bezier(.22, .61, .36, 1) 1.02s backwards; }
+  .hero-slide.active .hero-copy .hero-note { animation: homeFadeBlur .9s cubic-bezier(.22, .61, .36, 1) 1.24s backwards; }
+  .hero-slide.active .hero-copy .hero-note span { animation: homeLineGrow .8s cubic-bezier(.22, .61, .36, 1) 1.38s backwards; }
+  .hero-copy .hero-note span:first-child { transform-origin: right center; }
+  .hero-copy .hero-note span:last-child { transform-origin: left center; }
+
+  .home-reveal-ready .reveal,
+  .home-reveal-ready .reveal-item { opacity: 0; }
+  .home-reveal-ready .reveal.is-in,
+  .home-reveal-ready .reveal-item.is-in {
+    opacity: 1;
+    animation: homeRevealUp 1.05s cubic-bezier(.22, .61, .36, 1) var(--rd, 0ms) backwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-slide.active .hero-media,
+    .hero-slide.active .hero-line-in,
+    .hero-slide.active .hero-copy > *,
+    .hero-slide.active .hero-copy .hero-note span { animation: none !important; }
+    .home-reveal-ready .reveal,
+    .home-reveal-ready .reveal-item { opacity: 1 !important; animation: none !important; }
+  }
 
   /* ================= 响应式 ================= */
   @media (max-width: 1180px) {
