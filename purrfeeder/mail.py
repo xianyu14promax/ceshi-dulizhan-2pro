@@ -15,10 +15,12 @@ import json
 import os
 import smtplib
 from email.message import EmailMessage
+from email.utils import make_msgid
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 SMTP_CONFIG_PATH = BASE_DIR / "data" / "smtp_config.json"
+LOGO_PATH = BASE_DIR / "static" / "images" / "logo.png"
 
 
 def get_smtp_config() -> dict | None:
@@ -72,7 +74,7 @@ def is_smtp_configured() -> bool:
     return get_smtp_config() is not None
 
 
-def _render_code_email_html(code: str) -> str:
+def _render_code_email_html(code: str, logo_cid: str = "") -> str:
     """生成 PurrFeeder 品牌风格的 HTML 验证码邮件（全内联样式，兼容 QQ/163/Outlook）。"""
     digits = [c for c in str(code) if c.isdigit()] or ["0"]
     cell = (
@@ -106,7 +108,9 @@ def _render_code_email_html(code: str) -> str:
                 <td valign="middle">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                     <tr>
-                      <td width="40" height="40" align="center" valign="middle" bgcolor="#4BC7B0" style="width:40px;height:40px;border-radius:12px;background:#4BC7B0;color:#06211C;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:900;line-height:40px;">P</td>
+                      <td width="44" height="44" align="center" valign="middle" bgcolor="#DFF7EA" style="width:44px;height:44px;border-radius:13px;background:#DFF7EA;text-align:center;vertical-align:middle;">
+                        <img src="cid:{{LOGO_CID}}" width="28" height="29" alt="PurrFeeder" style="display:block;width:28px;height:29px;border:0;outline:none;margin:0 auto;">
+                      </td>
                       <td style="padding-left:12px;vertical-align:middle;">
                         <div style="font-size:20px;font-weight:800;letter-spacing:-0.2px;color:#F7F4E8;line-height:1.2;">PurrFeeder</div>
                         <div style="font-size:11px;letter-spacing:1.6px;color:#87A99E;margin-top:3px;">智能宠物喂食器 · 安全验证</div>
@@ -164,7 +168,9 @@ def _render_code_email_html(code: str) -> str:
 </table>
 </body>
 </html>"""
-    return tpl.replace("{{CODE_CELLS}}", cells).replace("{{CODE}}", str(code))
+    return (tpl.replace("{{CODE_CELLS}}", cells)
+               .replace("{{CODE}}", str(code))
+               .replace("{{LOGO_CID}}", str(logo_cid)))
 
 
 def send_email_code(to_email: str, code: str) -> tuple[bool, str]:
@@ -187,7 +193,17 @@ def send_email_code(to_email: str, code: str) -> tuple[bool, str]:
         "验证码 5 分钟内有效，请勿泄露给他人。\n"
         "如非本人操作，请忽略本邮件。\n"
     )
-    msg.add_alternative(_render_code_email_html(code), subtype="html")
+    logo_cid_raw = make_msgid(domain="purrfeeder.local")
+    logo_cid = logo_cid_raw.strip("<>")
+    msg.add_alternative(_render_code_email_html(code, logo_cid), subtype="html")
+    # 把站点真实 logo 作为内嵌附件（CID）发送，避免邮箱拦截外链图片
+    try:
+        logo_bytes = LOGO_PATH.read_bytes()
+        html_part = msg.get_body(preferencelist=("html",))
+        if html_part is not None:
+            html_part.add_related(logo_bytes, "image", "png", cid=logo_cid_raw)
+    except OSError:
+        pass
     try:
         port = int(cfg["port"])
         if port == 465:
