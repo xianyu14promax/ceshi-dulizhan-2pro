@@ -72,6 +72,101 @@ def is_smtp_configured() -> bool:
     return get_smtp_config() is not None
 
 
+def _render_code_email_html(code: str) -> str:
+    """生成 PurrFeeder 品牌风格的 HTML 验证码邮件（全内联样式，兼容 QQ/163/Outlook）。"""
+    digits = [c for c in str(code) if c.isdigit()] or ["0"]
+    cell = (
+        '<td width="48" height="60" align="center" valign="middle" '
+        'style="width:48px;height:60px;background:#10241E;border:1px solid #2F5A4E;'
+        'border-radius:12px;text-align:center;vertical-align:middle;'
+        'font-family:Arial,Helvetica,sans-serif;font-size:32px;line-height:60px;'
+        'font-weight:800;color:#F7F4E8;">{d}</td>'
+    )
+    gap = '<td width="8" style="width:8px;font-size:0;line-height:0;">&nbsp;</td>'
+    cells = gap.join(cell.format(d=d) for d in digits)
+    tpl = """<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="dark">
+<meta name="supported-color-schemes" content="dark">
+<title>PurrFeeder 验证码</title>
+</head>
+<body style="margin:0;padding:0;background:#06110F;color:#F5F2E6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',Arial,sans-serif;">
+<div style="display:none;max-height:0;max-width:0;overflow:hidden;opacity:0;color:#06110F;">你的 PurrFeeder 验证码是 {{CODE}}，5 分钟内有效。</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#06110F" style="background:#06110F;margin:0;padding:0;">
+  <tr>
+    <td align="center" style="padding:32px 14px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:620px;background:#0B1B17;border:1px solid #21473D;border-radius:24px;overflow:hidden;">
+        <tr>
+          <td style="padding:26px 30px 0 30px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td valign="middle">
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td width="40" height="40" align="center" valign="middle" bgcolor="#4BC7B0" style="width:40px;height:40px;border-radius:12px;background:#4BC7B0;color:#06211C;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:900;line-height:40px;">P</td>
+                      <td style="padding-left:12px;vertical-align:middle;">
+                        <div style="font-size:20px;font-weight:800;letter-spacing:-0.2px;color:#F7F4E8;line-height:1.2;">PurrFeeder</div>
+                        <div style="font-size:11px;letter-spacing:1.6px;color:#87A99E;margin-top:3px;">智能宠物喂食器 · 安全验证</div>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+                <td align="right" valign="middle">
+                  <span style="display:inline-block;padding:6px 11px;border:1px solid #2C594D;border-radius:999px;font-family:Consolas,Menlo,monospace;font-size:10px;letter-spacing:1.4px;color:#C8FF6B;">EMAIL VERIFICATION</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:30px 30px 8px 30px;">
+            <div style="font-family:Consolas,Menlo,monospace;font-size:11px;letter-spacing:2px;color:#C8FF6B;margin-bottom:10px;">SECURITY CODE</div>
+            <h1 style="margin:0;font-size:28px;line-height:1.3;font-weight:800;color:#F7F4E8;">你的 PurrFeeder 验证码</h1>
+            <p style="margin:12px 0 0 0;font-size:14px;line-height:1.8;color:#A9C4BA;">请将下面的 6 位验证码填入页面，完成邮箱验证。</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:22px 30px 0 30px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="background:#0E221C;border:1px solid #21473D;border-radius:18px;padding:18px 20px;">
+              <tr>
+                <td style="padding:18px 20px;">
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto;">
+                    <tr>{{CODE_CELLS}}</tr>
+                  </table>
+                  <div style="margin-top:16px;text-align:center;">
+                    <span style="display:inline-block;padding:7px 12px;border-radius:999px;background:#162E23;border:1px solid #365C41;font-size:12px;font-weight:700;color:#C8FF6B;">5 分钟内有效 · 仅可使用一次</span>
+                  </div>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:20px 30px 0 30px;">
+            <p style="margin:0;font-size:13px;line-height:1.8;color:#8EADA2;">验证码为：<strong style="color:#D9E8E1;letter-spacing:2px;">{{CODE}}</strong></p>
+            <p style="margin:8px 0 0 0;font-size:13px;line-height:1.8;color:#8EADA2;">请勿将验证码泄露给他人。如非本人操作，请忽略本邮件，你的账号仍然安全。</p>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 30px 26px 30px;">
+            <div style="border-top:1px solid #1C3A31;padding-top:18px;">
+              <p style="margin:0;font-size:12px;line-height:1.7;color:#6F8E84;">PurrFeeder · 懂每一只宠物的智能喂食器</p>
+              <p style="margin:4px 0 0 0;font-size:11px;line-height:1.7;color:#4F6E64;">此邮件由系统自动发送，请勿直接回复。</p>
+            </div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>"""
+    return tpl.replace("{{CODE_CELLS}}", cells).replace("{{CODE}}", str(code))
+
+
 def send_email_code(to_email: str, code: str) -> tuple[bool, str]:
     """发送邮箱验证码。
 
@@ -92,6 +187,7 @@ def send_email_code(to_email: str, code: str) -> tuple[bool, str]:
         "验证码 5 分钟内有效，请勿泄露给他人。\n"
         "如非本人操作，请忽略本邮件。\n"
     )
+    msg.add_alternative(_render_code_email_html(code), subtype="html")
     try:
         port = int(cfg["port"])
         if port == 465:
