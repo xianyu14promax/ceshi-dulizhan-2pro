@@ -1,64 +1,109 @@
 {% extends 'base.html' %}
 {% block content %}
+{% set faq_total = faqs|length %}
+{% set faq_orders = faqs|selectattr('category', 'equalto', 'orders')|list|length %}
+{% set faq_shipping = faqs|selectattr('category', 'equalto', 'shipping')|list|length %}
+{% set faq_returns = faqs|selectattr('category', 'equalto', 'returns')|list|length %}
+{% set faq_product = faqs|selectattr('category', 'equalto', 'product')|list|length %}
 <main class="support-page">
 
+  <!-- ============ 首屏：深青底 + 左文案/搜索 + 右摄影 ============ -->
   <section class="support-hero">
-    <span class="support-hero-orb one" aria-hidden="true"></span>
-    <span class="support-hero-orb two" aria-hidden="true"></span>
+    <span class="support-hero-glow a" aria-hidden="true"></span>
+    <span class="support-hero-glow b" aria-hidden="true"></span>
     <div class="container support-hero-inner">
       <div class="support-hero-copy">
         <span class="support-kicker light pf-load-up">{{ t.support_eyebrow }}</span>
-        <h1 class="pf-load-up" style="--d: 90ms">{{ t.support_hero_title }}</h1>
-        <p class="pf-load-up" style="--d: 180ms">{{ t.support_hero_desc }}</p>
-      </div>
+        <h1 class="pf-load-up" style="--d: 80ms">{{ t.support_hero_title }}</h1>
+        <p class="pf-load-up" style="--d: 160ms">{{ t.support_hero_desc }}</p>
 
-      <div class="support-search-wrap pf-load-up" style="--d: 270ms">
-        <form class="support-search" id="supportSearchForm" role="search" autocomplete="off">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
-          <input id="supportSearch" type="search" placeholder="{{ t.support_search_ph }}" aria-label="{{ t.support_search_aria }}">
-          <button type="submit">{{ t.support_search_btn }}</button>
-        </form>
-        <div class="support-popular">
-          <span>{{ t.support_popular_label }}</span>
-          <button class="support-chip" type="button" data-q="{{ t.support_chip1 }}">{{ t.support_chip1 }}</button>
-          <button class="support-chip" type="button" data-q="{{ t.support_chip2 }}">{{ t.support_chip2 }}</button>
-          <button class="support-chip" type="button" data-q="{{ t.support_chip3 }}">{{ t.support_chip3 }}</button>
-          <button class="support-chip" type="button" data-q="{{ t.support_chip4 }}">{{ t.support_chip4 }}</button>
+        <div class="support-search-wrap pf-load-up" style="--d: 240ms">
+          <form class="support-search" id="supportSearchForm" role="search" autocomplete="off">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+            <input id="supportSearch" type="search" placeholder="{{ t.support_search_ph }}" aria-label="{{ t.support_search_aria }}">
+            <button type="submit">{{ t.support_search_btn }}</button>
+          </form>
+          <div class="support-popular">
+            <span>{{ t.support_popular_label }}</span>
+            <button class="support-chip" type="button" data-q="{{ t.support_chip1 }}">{{ t.support_chip1 }}</button>
+            <button class="support-chip" type="button" data-q="{{ t.support_chip2 }}">{{ t.support_chip2 }}</button>
+            <button class="support-chip" type="button" data-q="{{ t.support_chip3 }}">{{ t.support_chip3 }}</button>
+            <button class="support-chip" type="button" data-q="{{ t.support_chip4 }}">{{ t.support_chip4 }}</button>
+          </div>
+        </div>
+
+        <div class="support-metrics pf-load-up" style="--d: 320ms">
+          <div class="support-metric">
+            <i aria-hidden="true">01</i>
+            <b>{{ t.support_metric1_b }}</b>
+            <span>{{ t.support_metric1_s }}</span>
+          </div>
+          <div class="support-metric">
+            <i aria-hidden="true">02</i>
+            <b>{{ t.support_metric2_b }}</b>
+            <span>{{ t.support_metric2_s }}</span>
+          </div>
+          <div class="support-metric">
+            <i aria-hidden="true">03</i>
+            <b>{{ t.support_metric3_b }}</b>
+            <span>{{ t.support_metric3_s }}</span>
+          </div>
         </div>
       </div>
 
-      <div class="support-metrics pf-load-up" style="--d: 380ms">
-        <div class="support-metric"><b>{{ t.support_metric1_b }}</b><span>{{ t.support_metric1_s }}</span></div>
-        <div class="support-metric"><b>{{ t.support_metric2_b }}</b><span>{{ t.support_metric2_s }}</span></div>
-        <div class="support-metric"><b>{{ t.support_metric3_b }}</b><span>{{ t.support_metric3_s }}</span></div>
-      </div>
+      <figure class="support-hero-visual pf-load-up" style="--d: 200ms">
+        <img src="{{ url_for('static', filename='images/support-hero.jpg') }}" alt="{{ t.support_hero_img_alt }}" width="832" height="1040" fetchpriority="high">
+        <figcaption class="support-hero-badge">
+          <span class="support-hero-badge-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-8.6 8.3 8.8 8.8 0 0 1-3.2-.6L4 20.5l1.3-4.2a8 8 0 0 1-1-4A8.4 8.4 0 0 1 12.8 4 8.4 8.4 0 0 1 21 11.5z"/><path d="M8.8 11.6h.01M12.4 11.6h.01M16 11.6h.01"/></svg>
+          </span>
+          <span class="support-hero-badge-body">
+            <b>{{ t.support_hero_badge_title }}</b>
+            <small>{{ t.support_hero_badge_sub }}</small>
+          </span>
+        </figcaption>
+      </figure>
     </div>
   </section>
 
+  <!-- ============ 自助服务：编号便当格 ============ -->
   <section class="support-quick" aria-labelledby="supportQuickTitle">
     <div class="container">
-      <div class="support-section-head pf-reveal">
-        <span class="support-kicker">{{ t.support_quick_eyebrow }}</span>
-        <h2 id="supportQuickTitle">{{ t.support_quick_title }}</h2>
+      <div class="support-sec-head pf-reveal">
+        <div class="support-sec-head-main">
+          <span class="support-kicker">{{ t.support_quick_eyebrow }}</span>
+          <h2 id="supportQuickTitle">{{ t.support_quick_title }}</h2>
+        </div>
         <p>{{ t.support_quick_desc }}</p>
       </div>
 
       <div class="support-quick-grid pf-stagger-reveal">
-        <a class="support-quick-card pf-reveal" href="{{ url_for('views.account') }}#orders">
-          <span class="support-quick-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+        <a class="support-quick-card is-feature pf-reveal" href="{{ url_for('views.account') }}#orders">
+          <span class="support-quick-top">
+            <span class="support-quick-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>
+            </span>
+            <span class="support-quick-index" aria-hidden="true">01</span>
           </span>
           <span class="support-quick-tag">{{ t.support_quick1_tag }}</span>
           <h3>{{ t.support_quick1_title }}</h3>
           <p>{{ t.support_quick1_desc }}</p>
+          <span class="support-quick-steps" aria-hidden="true">
+            <span>{{ t.support_step1 }}</span>
+            <span>{{ t.support_step2 }}</span>
+            <span>{{ t.support_step3 }}</span>
+          </span>
           <span class="support-quick-link">{{ t.support_quick1_cta }}
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </span>
         </a>
 
         <a class="support-quick-card pf-reveal" href="{{ url_for('views.account') }}#returns">
-          <span class="support-quick-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg>
+          <span class="support-quick-top">
+            <span class="support-quick-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/></svg>
+            </span>
+            <span class="support-quick-index" aria-hidden="true">02</span>
           </span>
           <span class="support-quick-tag">{{ t.support_quick2_tag }}</span>
           <h3>{{ t.support_quick2_title }}</h3>
@@ -69,8 +114,11 @@
         </a>
 
         <a class="support-quick-card pf-reveal" href="{{ url_for('views.policy') }}#logistics">
-          <span class="support-quick-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>
+          <span class="support-quick-top">
+            <span class="support-quick-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v10H3z"/><path d="M14 9h4l3 3v4h-7z"/><circle cx="7" cy="18" r="1.8"/><circle cx="17.5" cy="18" r="1.8"/></svg>
+            </span>
+            <span class="support-quick-index" aria-hidden="true">03</span>
           </span>
           <span class="support-quick-tag">{{ t.support_quick3_tag }}</span>
           <h3>{{ t.support_quick3_title }}</h3>
@@ -80,9 +128,15 @@
           </span>
         </a>
 
-        <a class="support-quick-card pf-reveal" href="{{ url_for('views.product_detail', product_id=1) }}#privacyCard">
-          <span class="support-quick-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6l7-3z"/><path d="m8.8 12.2 2.2 2.2 4.2-4.4"/></svg>
+        <a class="support-quick-card is-wide pf-reveal" href="{{ url_for('views.product_detail', product_id=1) }}#privacyCard">
+          <span class="support-quick-shot" aria-hidden="true">
+            <img src="{{ url_for('static', filename='images/product_1_cat.jpg') }}" alt="" width="1024" height="1024" loading="lazy">
+          </span>
+          <span class="support-quick-top">
+            <span class="support-quick-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.4-3 7.8-7 9.5-4-1.7-7-5.1-7-9.5V6l7-3z"/><path d="m8.8 12.2 2.2 2.2 4.2-4.4"/></svg>
+            </span>
+            <span class="support-quick-index" aria-hidden="true">04</span>
           </span>
           <span class="support-quick-tag">{{ t.support_quick4_tag }}</span>
           <h3>{{ t.support_quick4_title }}</h3>
@@ -95,37 +149,69 @@
     </div>
   </section>
 
+  <!-- ============ 常见问题：左侧章节分类 + 右侧折叠面板 ============ -->
   <section class="support-faq-sec" id="faq">
     <div class="container">
-      <div class="support-section-head pf-reveal">
-        <span class="support-kicker">{{ t.support_faq_eyebrow }}</span>
-        <h2>{{ t.support_faq_title }}</h2>
+      <div class="support-sec-head pf-reveal">
+        <div class="support-sec-head-main">
+          <span class="support-kicker">{{ t.support_faq_eyebrow }}</span>
+          <h2>{{ t.support_faq_title }}</h2>
+        </div>
         <p>{{ t.support_faq_desc }}</p>
       </div>
 
       <div class="support-faq-grid pf-reveal pf-soft">
         <aside class="support-faq-aside">
+          <div class="support-filter-head" aria-hidden="true">
+            <span>{{ t.support_filter_index_label }}</span>
+            <span>{{ t.support_filter_count_label }}</span>
+          </div>
           <nav class="support-filters" id="supportFilters" aria-label="{{ t.support_filter_aria }}">
-            <button class="support-filter is-active" type="button" data-filter="all" aria-pressed="true">{{ t.support_filter_all }}</button>
-            <button class="support-filter" type="button" data-filter="orders" aria-pressed="false">{{ t.support_filter_orders }}</button>
-            <button class="support-filter" type="button" data-filter="shipping" aria-pressed="false">{{ t.support_filter_shipping }}</button>
-            <button class="support-filter" type="button" data-filter="returns" aria-pressed="false">{{ t.support_filter_returns }}</button>
-            <button class="support-filter" type="button" data-filter="product" aria-pressed="false">{{ t.support_filter_product }}</button>
+            <button class="support-filter is-active" type="button" data-filter="all" aria-pressed="true">
+              <span class="support-filter-idx" aria-hidden="true">01</span>
+              <span class="support-filter-name">{{ t.support_filter_all }}</span>
+              <span class="support-filter-count">{{ faq_total }}</span>
+            </button>
+            <button class="support-filter" type="button" data-filter="orders" aria-pressed="false">
+              <span class="support-filter-idx" aria-hidden="true">02</span>
+              <span class="support-filter-name">{{ t.support_filter_orders }}</span>
+              <span class="support-filter-count">{{ faq_orders }}</span>
+            </button>
+            <button class="support-filter" type="button" data-filter="shipping" aria-pressed="false">
+              <span class="support-filter-idx" aria-hidden="true">03</span>
+              <span class="support-filter-name">{{ t.support_filter_shipping }}</span>
+              <span class="support-filter-count">{{ faq_shipping }}</span>
+            </button>
+            <button class="support-filter" type="button" data-filter="returns" aria-pressed="false">
+              <span class="support-filter-idx" aria-hidden="true">04</span>
+              <span class="support-filter-name">{{ t.support_filter_returns }}</span>
+              <span class="support-filter-count">{{ faq_returns }}</span>
+            </button>
+            <button class="support-filter" type="button" data-filter="product" aria-pressed="false">
+              <span class="support-filter-idx" aria-hidden="true">05</span>
+              <span class="support-filter-name">{{ t.support_filter_product }}</span>
+              <span class="support-filter-count">{{ faq_product }}</span>
+            </button>
           </nav>
           <div class="support-aside-card">
             <b>{{ t.support_aside_title }}</b>
             <p>{{ t.support_aside_desc }}</p>
-            <a href="#contact">{{ t.support_aside_cta }} →</a>
+            <a href="#contact">{{ t.support_aside_cta }}
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </a>
           </div>
         </aside>
 
         <div class="support-faq-panel" data-ajax-endpoint="/api/faqs">
+          <div class="support-faq-tools">
+            <button class="support-expand-all" id="supportExpandAll" type="button" aria-expanded="false" data-expand="{{ t.support_faq_expand_all }}" data-collapse="{{ t.support_faq_collapse_all }}">{{ t.support_faq_expand_all }}</button>
+          </div>
           <div class="support-faq-list" id="supportFaqList" aria-live="polite">
             {% for f in faqs %}
             <article class="support-faq-item{{ ' is-open' if loop.first else '' }}" data-cat="{{ f.category }}" data-faq-id="{{ f.id }}">
               <button class="support-faq-q" type="button" id="supportFaqQ{{ loop.index }}" aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="supportFaqA{{ loop.index }}">
                 <span class="support-faq-num" aria-hidden="true">{{ '%02d'|format(loop.index) }}</span>
-                <span class="support-faq-q-text">{{ f.display_question }}</span>
+                <span class="support-faq-q-text">{{ f.display_question }}<span class="support-faq-preview">{{ f.display_answer|truncate(46, True, '…') }}</span></span>
                 <span class="support-faq-plus" aria-hidden="true"></span>
               </button>
               <div class="support-faq-a" id="supportFaqA{{ loop.index }}" role="region" aria-labelledby="supportFaqQ{{ loop.index }}">
@@ -148,13 +234,25 @@
     </div>
   </section>
 
+  <!-- ============ 人工支持：服务台 + 信件卡片 ============ -->
   <section class="support-contact-sec" id="contact">
     <div class="container">
       <div class="support-contact pf-reveal pf-soft">
+        <span class="support-contact-ring" aria-hidden="true"></span>
         <div class="support-contact-copy">
           <span class="support-kicker light">{{ t.support_contact_eyebrow }}</span>
           <h2>{{ t.support_contact_title }}</h2>
           <p>{{ t.support_contact_desc }}</p>
+
+          <div class="support-team">
+            <span class="support-team-avatars" aria-hidden="true">
+              <span class="a1">{{ t.support_team_avatar1 }}</span><span class="a2">{{ t.support_team_avatar2 }}</span><span class="a3">{{ t.support_team_avatar3 }}</span>
+            </span>
+            <span class="support-team-text">
+              <b><span class="support-team-dot" aria-hidden="true"></span>{{ t.support_team_title }}</b>
+              <small>{{ t.support_contact_phone_note }}</small>
+            </span>
+          </div>
 
           <div class="support-channels">
             <a class="support-channel" href="mailto:support@purrfeeder.com">
@@ -189,6 +287,9 @@
         </div>
 
         <div class="support-mail-card">
+          <span class="support-mail-stamp" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="12" cy="15.5" rx="5.6" ry="4.6"/><circle cx="5.2" cy="10.4" r="2.1"/><circle cx="9.4" cy="6.6" r="2.2"/><circle cx="14.6" cy="6.6" r="2.2"/><circle cx="18.8" cy="10.4" r="2.1"/></svg>
+          </span>
           <h3>{{ t.support_mail_title }}</h3>
           <p>{{ t.support_mail_desc }}</p>
           <div class="support-field">
@@ -224,15 +325,19 @@
     </div>
   </section>
 
+  <!-- ============ 页尾收束 ============ -->
   <section class="support-foot-cta">
     <div class="container">
       <div class="support-foot-cta-inner pf-reveal">
-        <div>
+        <div class="support-foot-cta-copy">
+          <span class="support-kicker">{{ t.support_cta_eyebrow }}</span>
           <b>{{ t.support_cta_title }}</b>
           <span>{{ t.support_cta_desc }}</span>
         </div>
         <div class="support-foot-links">
-          <a class="support-btn-primary" href="{{ url_for('views.products') }}">{{ t.support_cta_products }}</a>
+          <a class="support-btn-primary" href="{{ url_for('views.products') }}">{{ t.support_cta_products }}
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
           <a class="support-btn-ghost" href="{{ url_for('views.about') }}">{{ t.support_cta_about }}</a>
         </div>
       </div>

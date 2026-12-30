@@ -146,6 +146,18 @@ MIGRATIONS = [
         enabled INTEGER NOT NULL DEFAULT 1
     )""",
     "CREATE INDEX IF NOT EXISTS idx_faqs_category ON faqs(category, sort_order)",
+    # 通知邮件发送日志（订单确认 / 发货通知 / 售后审核结果 / 订阅群发）
+    """CREATE TABLE IF NOT EXISTS email_logs (
+        id SERIAL PRIMARY KEY,
+        kind TEXT NOT NULL,
+        to_email TEXT NOT NULL DEFAULT '',
+        subject TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT '',
+        error TEXT NOT NULL DEFAULT '',
+        ref_no TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT to_char(CURRENT_TIMESTAMP, 'YYYY-MM-DD HH24:MI:SS')
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_email_logs_kind ON email_logs(kind, id)",
 ]
 
 DEFAULT_BANNER = {

@@ -715,11 +715,12 @@
         </div>
         <div class="adm-card">
           <h2>邮件订阅名单</h2>
-          <p class="adm-sub">来自 subscriptions 表；前台首页订阅与后台手动添加同步，移除仅标记退订</p>
+          <p class="adm-sub">来自 subscriptions 表；前台首页订阅与后台手动添加同步，移除仅标记退订。点击「群发通知邮件」可向所有「订阅中」的有效邮箱逐封发送品牌通知邮件（每个收件人单独一封，互不可见）。</p>
           <div class="adm-toolbar" style="margin-bottom:10px">
             <input class="adm-input" id="subEmailInput" type="email" placeholder="输入邮箱手动添加订阅" aria-label="手动添加订阅邮箱">
             <button class="adm-btn primary" type="button" id="subAddBtn">添加订阅邮箱</button>
             <button class="adm-btn" type="button" id="subCopyBtn">复制有效邮箱列表</button>
+            <button class="adm-btn" type="button" id="subBroadcastBtn">群发通知邮件</button>
           </div>
           <div class="adm-table-wrap">
             <table class="adm-table" id="subTable" style="min-width:560px"></table>

@@ -2745,6 +2745,54 @@ T["en"].update({
     "ajax_retry": "Retry",
 })
 
+# 支持页视觉升级（服务台首屏 / 跑马灯 / 编号自助 / 团队卡片 / 收束）
+T["zh"].update({
+    "support_hero_img_alt": "布偶猫安静地坐在 PurrFeeder 智能喂食器旁，橘猫在食盆边吃粮",
+    "support_hero_badge_title": "真人客服 · 1 个工作日内回复",
+    "support_hero_badge_sub": "周一至周五 9:00–18:00（北京时间）",
+    "support_step1": "已下单",
+    "support_step2": "已发货",
+    "support_step3": "已签收",
+    "support_filter_index_label": "主题目录",
+    "support_filter_count_label": "问题数",
+    "support_team_title": "安、宁、可 · 真人客服团队",
+    "support_team_avatar1": "安",
+    "support_team_avatar2": "宁",
+    "support_team_avatar3": "可",
+    "support_cta_eyebrow": "继续逛逛",
+    "support_faq_expand_all": "展开全部",
+    "support_faq_collapse_all": "收起全部",
+    # 交易通知邮件（支付成功后的订单确认邮件状态）
+    "js_order_email_pending_prefix": "订单已提交，支付成功后订单确认邮件将发送至 ",
+    "cashier_mail_sent_prefix": "订单确认邮件已发送至 ",
+    "cashier_mail_sent_suffix": "，请查收邮箱",
+    "cashier_mail_demo": "演示模式：未配置发件邮箱，订单确认邮件已打印在服务器控制台",
+    "cashier_mail_failed": "订单已支付成功，但订单确认邮件发送失败，可稍后在「我的账户」查看订单",
+})
+T["en"].update({
+    "support_hero_img_alt": "A ragdoll cat sitting calmly beside the PurrFeeder smart feeder while an orange cat eats from the bowl",
+    "support_hero_badge_title": "Real support · reply within 1 business day",
+    "support_hero_badge_sub": "Mon–Fri, 9:00–18:00 (Beijing Time)",
+    "support_step1": "Ordered",
+    "support_step2": "Shipped",
+    "support_step3": "Delivered",
+    "support_filter_index_label": "Topics",
+    "support_filter_count_label": "Questions",
+    "support_team_title": "Ana, Nina & Koko · Human support team",
+    "support_team_avatar1": "A",
+    "support_team_avatar2": "N",
+    "support_team_avatar3": "K",
+    "support_cta_eyebrow": "Keep exploring",
+    "support_faq_expand_all": "Expand all",
+    "support_faq_collapse_all": "Collapse all",
+    # Transactional notification emails (order confirmation status after payment)
+    "js_order_email_pending_prefix": "Order submitted. The order confirmation email will be sent to ",
+    "cashier_mail_sent_prefix": "Order confirmation email sent to ",
+    "cashier_mail_sent_suffix": ". Please check your inbox.",
+    "cashier_mail_demo": "Demo mode: no sender mailbox configured, so the order confirmation email was printed to the server console",
+    "cashier_mail_failed": "Payment succeeded, but the order confirmation email could not be sent. You can view the order in My Account later.",
+})
+
 
 def get_text(lang: str) -> dict:
     return dict(T.get(lang if lang in T else DEFAULT_LANG, T[DEFAULT_LANG]))

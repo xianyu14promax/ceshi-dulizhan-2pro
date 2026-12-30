@@ -58,6 +58,7 @@
         <div class="cashier-icon">✓</div>
         <h3>{{ t.cashier_paid_title }}</h3>
         <p>{{ t.cashier_paid_desc }}</p>
+        <p class="cashier-mail-line" id="cashierMailLine" hidden></p>
         <a class="btn-primary" href="{{ url_for('views.account') }}#orders" id="cashierPaidLink">{{ t.cashier_view_orders }}</a>
       </div>
       <div class="cashier-result cancelled" id="cashierCancelledBox" hidden>

@@ -44,14 +44,33 @@
 
   function applyFilter() {
     var query = norm(input ? input.value : '');
+    // 严格子串匹配；中文常把词拆开说（如「清洗喂食器」vs「喂食器怎么清洗」），
+    // 当严格匹配 0 条时退回「查询里的字/字母全部出现」的宽松匹配。
+    function hit(item, loose) {
+      var catOk = activeCat === 'all' || item.dataset.cat === activeCat;
+      if (!catOk) return false;
+      if (!query) return true;
+      var hay = norm(item.textContent);
+      if (hay.indexOf(query) !== -1) return true;
+      if (!loose) return false;
+      for (var i = 0; i < query.length; i++) {
+        if (hay.indexOf(query.charAt(i)) === -1) return false;
+      }
+      return true;
+    }
     var visible = 0;
     items.forEach(function (item) {
-      var catOk = activeCat === 'all' || item.dataset.cat === activeCat;
-      var qOk = !query || norm(item.textContent).indexOf(query) !== -1;
-      var show = catOk && qOk;
+      var show = hit(item, false);
       item.hidden = !show;
       if (show) visible++;
     });
+    if (visible === 0 && query.length >= 2) {
+      items.forEach(function (item) {
+        var show = hit(item, true);
+        item.hidden = !show;
+        if (show) visible++;
+      });
+    }
     if (empty) empty.hidden = visible !== 0;
     if (visible) {
       var openVisible = items.some(function (item) {
@@ -72,8 +91,30 @@
         var willOpen = !item.classList.contains('is-open');
         items.forEach(function (other) { if (other !== item) setOpen(other, false); });
         setOpen(item, willOpen);
+        resetExpandAll();
       });
     });
+  }
+
+  /* ---------- 展开全部 / 收起全部 ---------- */
+  var expandBtn = $('supportExpandAll');
+  function resetExpandAll() {
+    if (!expandBtn) return;
+    expandBtn.setAttribute('aria-expanded', 'false');
+    expandBtn.textContent = expandBtn.dataset.expand || '';
+  }
+  if (expandBtn) {
+    expandBtn.addEventListener('click', function () {
+      var open = expandBtn.getAttribute('aria-expanded') !== 'true';
+      items.forEach(function (item) { if (!item.hidden) setOpen(item, open); });
+      expandBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      expandBtn.textContent = open ? (expandBtn.dataset.collapse || '') : (expandBtn.dataset.expand || '');
+    });
+  }
+
+  function faqPreview(s) {
+    s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    return s.length > 46 ? s.slice(0, 46) + '…' : s;
   }
 
   function faqHtml(f, idx) {
@@ -82,7 +123,7 @@
     return '<article class="support-faq-item' + (open ? ' is-open' : '') + '" data-cat="' + escHtml(f.category) + '" data-faq-id="' + escHtml(f.id) + '">' +
       '<button class="support-faq-q" type="button" id="supportFaqQ' + (idx + 1) + '" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="supportFaqA' + (idx + 1) + '">' +
         '<span class="support-faq-num" aria-hidden="true">' + n + '</span>' +
-        '<span class="support-faq-q-text">' + escHtml(f.display_question) + '</span>' +
+        '<span class="support-faq-q-text">' + escHtml(f.display_question) + '<span class="support-faq-preview">' + escHtml(faqPreview(f.display_answer)) + '</span></span>' +
         '<span class="support-faq-plus" aria-hidden="true"></span>' +
       '</button>' +
       '<div class="support-faq-a" id="supportFaqA' + (idx + 1) + '" role="region" aria-labelledby="supportFaqQ' + (idx + 1) + '">' +
@@ -95,6 +136,7 @@
     if (!listEl) return;
     listEl.innerHTML = (list || []).map(faqHtml).join('');
     bindFaqItems();
+    resetExpandAll();
     applyFilter();
   }
 

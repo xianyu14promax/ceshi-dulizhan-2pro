@@ -14,6 +14,7 @@ from pathlib import Path
 from flask import Blueprint, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from . import mail
 from .db import DEFAULT_BANNER, ensure_default_banner, ensure_product_gallery, get_db
 from .login_guard import (
     clear_login_failures,
@@ -888,7 +889,25 @@ def admin_order_ship(order_no: str):
         return _err("订单已签收，不可修改物流单号")
     conn.commit()
     row = conn.execute("SELECT * FROM orders WHERE id = ?", (row["id"],)).fetchone()
-    return jsonify({"ok": True, "message": message, "order": _admin_order(conn, row)})
+    # 首次发货（已下单 → 已发货）成功后发送发货通知邮件；修改单号不重复发信。
+    email_result = None
+    if idx == 0:
+        try:
+            items = conn.execute(
+                "SELECT name, variant, price, qty FROM order_items WHERE order_id = ? ORDER BY id",
+                (row["id"],),
+            ).fetchall()
+            email_result = mail.send_shipping_email(row, items, tracking, carrier, conn=conn)
+        except Exception as exc:  # noqa: BLE001 - 邮件失败不影响发货结果
+            email_result = {
+                "sent": False, "demo": False,
+                "to": str(row.get("email") or ""), "error": f"{type(exc).__name__}: {exc}",
+            }
+            print(f"[MAIL SHIPPING FAILED] order={order_no} {type(exc).__name__}: {exc}", flush=True)
+    payload = {"ok": True, "message": message, "order": _admin_order(conn, row)}
+    if email_result is not None:
+        payload["email"] = email_result
+    return jsonify(payload)
 
 
 @bp.post("/orders/<order_no>/status")
@@ -1004,11 +1023,34 @@ def admin_review_return(return_no: str):
     )
     conn.commit()
     row = conn.execute(
-        """SELECT r.*, o.order_no, o.email AS order_email FROM returns r
+        """SELECT r.*, o.order_no, o.email AS order_email, o.total AS order_total FROM returns r
            JOIN orders o ON o.id = r.order_id WHERE r.id = ?""",
         (row["id"],),
     ).fetchone()
-    return jsonify({"ok": True, "return": _admin_return(row), "message": "已通过售后申请" if approved else "已驳回售后申请"})
+    # 审核结果（通过 / 驳回）自动发邮件通知买家；通过时邮件内附寄回地址与步骤。
+    email_result = None
+    try:
+        email_result = mail.send_return_result_email(
+            row.get("order_email") or "",
+            order_no=row.get("order_no") or "",
+            return_no=row.get("return_no") or return_no,
+            return_type=row.get("type") or "",
+            approved=approved,
+            note=row.get("review_note") or note,
+            refund_total=row.get("order_total"),
+            conn=conn,
+        )
+    except Exception as exc:  # noqa: BLE001 - 邮件失败不影响审核结果
+        email_result = {
+            "sent": False, "demo": False,
+            "to": str(row.get("order_email") or ""), "error": f"{type(exc).__name__}: {exc}",
+        }
+        print(f"[MAIL RETURN RESULT FAILED] return={return_no} {type(exc).__name__}: {exc}", flush=True)
+    return jsonify({
+        "ok": True, "return": _admin_return(row),
+        "message": "已通过售后申请" if approved else "已驳回售后申请",
+        "email": email_result,
+    })
 
 
 @bp.post("/returns/<return_no>/refund")
@@ -1916,6 +1958,79 @@ def admin_remove_subscriber(email: str):
     return jsonify({"ok": True, "subscriber": _sub_item(row)})
 
 
+BROADCAST_MAX_RECIPIENTS = 200
+
+
+@bp.post("/subscribers/broadcast")
+def admin_broadcast_subscribers():
+    """向所有「active=1」的有效订阅邮箱逐封发送品牌通知邮件。
+
+    每个收件人单独一封（To 只写本人），不会暴露其他订阅者地址；
+    未配置 SMTP 时走演示模式：控制台打印并返回 demo=true 与成功数。
+    """
+    user, err = _admin_or_error()
+    if err:
+        return err
+    data = _payload()
+    subject = " ".join(str(data.get("subject") or "").split())
+    body = str(data.get("body") or "").replace("\r\n", "\n").strip()
+    if len(subject) < 2:
+        return _err("请填写邮件主题（至少 2 个字）")
+    if len(subject) > 80:
+        return _err("邮件主题不能超过 80 个字")
+    if len(body) < 4:
+        return _err("请填写邮件正文（至少 4 个字）")
+    if len(body) > 2000:
+        return _err("邮件正文不能超过 2000 个字")
+    conn = get_db()
+    rows = conn.execute("SELECT email FROM subscriptions WHERE active = 1 ORDER BY id ASC").fetchall()
+    emails: list[str] = []
+    seen: set[str] = set()
+    for r in rows:
+        em = str(r.get("email") or "").strip().lower()
+        if em and EMAIL_RE.fullmatch(em) and em not in seen:
+            seen.add(em)
+            emails.append(em)
+    if not emails:
+        return _err("当前没有有效的订阅邮箱，请先添加订阅")
+    if len(emails) > BROADCAST_MAX_RECIPIENTS:
+        return _err(f"单次群发最多 {BROADCAST_MAX_RECIPIENTS} 个有效订阅邮箱，当前 {len(emails)} 个，请先清理订阅名单")
+
+    sent = 0
+    failed = 0
+    demo = 0
+    failures: list[dict] = []
+    for em in emails:
+        try:
+            res = mail.send_broadcast_email(em, subject, body, conn=conn)
+        except Exception as exc:  # noqa: BLE001 - 单个收件人异常不打断整批
+            res = {"sent": False, "demo": False, "error": f"{type(exc).__name__}: {exc}"}
+        if res.get("sent"):
+            sent += 1
+            if res.get("demo"):
+                demo += 1
+        else:
+            failed += 1
+            failures.append({"email": em, "error": res.get("error") or "发送失败"})
+
+    all_demo = bool(emails) and demo == len(emails)
+    if all_demo:
+        message = f"演示模式：未配置发件邮箱，已为 {len(emails)} 个订阅邮箱在服务器控制台打印邮件（未真实发信）"
+    elif failed == 0:
+        message = f"群发完成：已成功发送 {sent} 封"
+    else:
+        message = f"群发完成：成功 {sent} 封，失败 {failed} 封"
+    return jsonify({
+        "ok": True,
+        "total": len(emails),
+        "sent": sent,
+        "failed": failed,
+        "demo": all_demo,
+        "failures": failures[:10],
+        "message": message,
+    })
+
+
 # ---------------------------------------------------------------------------
 # 第二步：首页轮播图管理
 # ---------------------------------------------------------------------------
@@ -2735,7 +2850,7 @@ def seed_demo_data(conn) -> dict:
 def reset_business_data(conn) -> None:
     """清空业务数据并恢复商品/优惠码/评论/轮播默认值；保留用户账号、订阅与管理员登录态。"""
     conn.execute(
-        "TRUNCATE TABLE order_items, returns, orders, cart_items, carts, events, verification_codes RESTART IDENTITY"
+        "TRUNCATE TABLE order_items, returns, orders, cart_items, carts, events, verification_codes, email_logs RESTART IDENTITY"
     )
     default_variants = _default_variant_stock()
     seed_products = build_products()

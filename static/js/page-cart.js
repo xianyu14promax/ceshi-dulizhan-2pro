@@ -297,7 +297,7 @@
       }
       $('orderNo').textContent = order.order_no || data.orderNo || '';
       $('modalTotal').textContent = money(data.total || order.total) + ' · ' + (order.payment_name || '');
-      $('modalEmailLine').textContent = PF.t('js_order_email_sent_prefix', '订单确认邮件已发送至 ') + (order.email || fields.fEmail) + PF.t('js_order_email_sent_suffix', '（演示）');
+      $('modalEmailLine').textContent = PF.t('js_order_email_pending_prefix', '订单已提交，支付成功后订单确认邮件将发送至 ') + (order.email || fields.fEmail);
       $('overlay').classList.add('show');
     } catch (err) {
       $('cartMsg').textContent = err.message || PF.t('js_order_submit_failed', '提交订单失败');

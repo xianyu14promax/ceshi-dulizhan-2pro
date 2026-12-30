@@ -14,6 +14,8 @@
   const cancelBtn = document.getElementById('cashierCancelBtn');
   const paidBox = document.getElementById('cashierPaidBox');
   const cancelledBox = document.getElementById('cashierCancelledBox');
+  // 支付回调返回的订单确认邮件发送结果：{sent, demo, to, error}
+  let mailInfo = null;
 
   const PAY_CHANNELS = ['wechat', 'alipay', 'paypal'];
   const CHANNEL_META = {
@@ -149,6 +151,19 @@
     if (mainBox) mainBox.hidden = true;
     if (cancelledBox) cancelledBox.hidden = true;
     if (paidBox) paidBox.hidden = false;
+    const mailLine = document.getElementById('cashierMailLine');
+    if (mailLine && mailInfo) {
+      let text = '';
+      if (mailInfo.sent && mailInfo.demo) {
+        text = PF.t('cashier_mail_demo', '演示模式：未配置发件邮箱，订单确认邮件已打印在服务器控制台');
+      } else if (mailInfo.sent) {
+        text = PF.t('cashier_mail_sent_prefix', '订单确认邮件已发送至 ') + (mailInfo.to || '') + PF.t('cashier_mail_sent_suffix', '，请查收邮箱');
+      } else {
+        text = PF.t('cashier_mail_failed', '订单已支付成功，但订单确认邮件发送失败，可稍后在「我的账户」查看订单');
+      }
+      mailLine.textContent = text;
+      mailLine.hidden = false;
+    }
     card.dataset.state = 'paid';
     PF.showToast(PF.t('js_pay_success', '支付成功'));
   }
@@ -247,6 +262,7 @@
           trade_no: prepayData.tradeNo,
         };
         const res = await PF.api('/api/pay/notify', { method: 'POST', body: payload });
+        mailInfo = res.email || null;
         PF.track('pay_notify_success', { order_no: orderNo, channel: prepayData.channel, firstPaid: !!res.firstPaid });
         setStatus(PF.t('js_callback_ok', '回调验签成功，正在确认订单状态…'), 'ok');
         // 支付成功后按 2 秒间隔轮询订单状态，直到确认 paid

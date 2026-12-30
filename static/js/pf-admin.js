@@ -1515,7 +1515,18 @@
           if (!r.ok) return showFormErr(errEl, r.error || '操作失败');
           closeModal();
           const updated = r.message === '物流单号已更新' || isEdit;
-          showToast(updated ? '物流单号已更新' : '订单已发货，物流单号 ' + no);
+          if (updated) {
+            showToast('物流单号已更新');
+          } else {
+            let mailNote = '';
+            const em = r.email;
+            if (em) {
+              if (em.sent && em.demo) mailNote = '（演示模式：未配置发件邮箱，发货通知邮件已打印在服务器控制台）';
+              else if (em.sent) mailNote = '，发货通知邮件已发送至 ' + em.to;
+              else mailNote = '，但发货通知邮件发送失败：' + (em.error || '未知原因');
+            }
+            showToast('订单已发货，物流单号 ' + no + mailNote);
+          }
           if (currentModule === 'orders') renderOrdersAdmin();
           else renderModule(currentModule);
           updateNavBadges();
@@ -1838,6 +1849,7 @@
           <label for="returnNote">审核备注${mode === 'reject' ? ' <em>*</em>（驳回时必填）' : ''}</label>
           <textarea class="adm-textarea" id="returnNote" ${isView ? 'readonly' : ''}>${esc(defaultNote)}</textarea>
           ${mode === 'reject' ? '<span class="adm-hint">驳回时请填写驳回原因（至少 2 个字），将同步显示在前台账户页</span>' : ''}
+          ${isView ? '' : `<span class="adm-hint">确认后将自动把审核结果发邮件给买家：${esc(r.email || '—')}${mode === 'approve' ? '（通过邮件附带寄回地址与寄回步骤）' : ''}</span>`}
         </div>
         <div class="adm-form-err" id="returnErr" hidden></div>
       `,
@@ -1861,7 +1873,14 @@
           $('returnConfirm').disabled = false;
           if (!res.ok) return showFormErr(errEl, res.error || '操作失败');
           closeModal();
-          showToast(mode === 'approve' ? '已通过售后申请，关联订单状态已同步' : '已驳回售后申请，关联订单状态已同步');
+          let mailNote = '';
+          const em = res.email;
+          if (em) {
+            if (em.sent && em.demo) mailNote = '（演示模式：未配置发件邮箱，审核结果邮件已打印在服务器控制台）';
+            else if (em.sent) mailNote = '（审核结果邮件已发送至 ' + em.to + '）';
+            else mailNote = '（审核结果邮件发送失败：' + (em.error || '未知原因') + '）';
+          }
+          showToast((mode === 'approve' ? '已通过售后申请，关联订单状态已同步' : '已驳回售后申请，关联订单状态已同步') + mailNote);
           renderReturnsAdmin();
           if (currentModule === 'orders' || currentModule === 'dashboard') renderModule(currentModule);
           updateNavBadges();
@@ -2230,6 +2249,67 @@
     } else {
       fallback('当前环境无法直接访问剪贴板，请在下框手动全选复制：');
     }
+  });
+
+  /* 订阅群发：向所有「订阅中」的有效邮箱逐封发送品牌通知邮件 */
+  function activeSubscriberEmails() {
+    const out = [];
+    store.subscribers.forEach(s => {
+      if (s && s.active === true && s.email) {
+        const e = String(s.email).trim().toLowerCase();
+        if (e && out.indexOf(e) === -1) out.push(e);
+      }
+    });
+    return out;
+  }
+  $('subBroadcastBtn').addEventListener('click', async () => {
+    if (!store.subscribers.length) await fetchUsers();
+    const emails = activeSubscriberEmails();
+    if (!emails.length) { showToast('当前没有有效的订阅邮箱，请先添加订阅'); return; }
+    openModal({
+      title: '群发通知邮件',
+      bodyHtml: `
+        <div class="adm-info-box">
+          <div><b>收件人：</b>${emails.length} 个「订阅中」的有效邮箱</div>
+          <div>每个收件人单独一封，To 只写本人邮箱，互不可见；已退订的邮箱不会收到。</div>
+        </div>
+        <div class="adm-field">
+          <label for="bcSubject">邮件主题 <em>*</em></label>
+          <input class="adm-input" id="bcSubject" type="text" maxlength="80" placeholder="例如：新品上市 · PurrFeeder 双碗款开启预售" autocomplete="off">
+        </div>
+        <div class="adm-field">
+          <label for="bcBody">邮件正文 <em>*</em></label>
+          <textarea class="adm-textarea" id="bcBody" maxlength="2000" rows="7" placeholder="直接写正文，段落之间空一行；会自动套用 PurrFeeder 品牌邮件样式并附退订提示。"></textarea>
+        </div>
+        <div class="adm-form-err" id="bcErr" hidden></div>
+      `,
+      footHtml: `<button class="adm-btn" type="button" id="bcCancel">取消</button><button class="adm-btn primary" type="button" id="bcSend">发送群发给 ${emails.length} 位订阅者</button>`,
+      onMount() {
+        $('bcCancel').addEventListener('click', closeModal);
+        $('bcSend').addEventListener('click', async () => {
+          const subject = $('bcSubject').value.trim();
+          const body = $('bcBody').value.trim();
+          const errEl = $('bcErr');
+          if (subject.length < 2) return showFormErr(errEl, '请填写邮件主题（至少 2 个字）');
+          if (body.length < 4) return showFormErr(errEl, '请填写邮件正文（至少 4 个字）');
+          const btn = $('bcSend');
+          btn.disabled = true;
+          btn.textContent = '正在逐封发送…';
+          const res = await api('/subscribers/broadcast', { method: 'POST', body: { subject: subject, body: body } });
+          btn.disabled = false;
+          btn.textContent = '发送群发给 ' + emails.length + ' 位订阅者';
+          if (!res.ok) return showFormErr(errEl, res.error || '群发失败');
+          const fails = Array.isArray(res.failures) ? res.failures : [];
+          openModal({
+            title: '群发结果',
+            bodyHtml: `<p class="adm-modal-text">${esc(res.message || '群发完成')}</p>` +
+              (fails.length ? `<div class="adm-info-box"><div><b>失败明细（最多显示前 10 条）：</b></div>${fails.map(f => `<div>${esc(f.email)}：${esc(f.error || '发送失败')}</div>`).join('')}</div>` : ''),
+            footHtml: '<button class="adm-btn primary" type="button" id="bcResultClose">知道了</button>',
+            onMount() { $('bcResultClose').addEventListener('click', closeModal); }
+          });
+        });
+      }
+    });
   });
 
   /* ================= 模块 7：轮播与热销 ================= */

@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, current_app, jsonify, request, session
 
+from . import mail
 from .db import get_db
 from .services import money
 
@@ -235,7 +236,24 @@ def notify():
             ("purchase", json.dumps(purchase_payload, ensure_ascii=False)),
         )
         conn.commit()
-        return jsonify({"ok": True, "status": "paid", "firstPaid": True, "tradeNo": trade_no})
+        # 首次支付成功：发送订单确认邮件（失败只记录结果，不影响支付回调返回成功）
+        email_result = None
+        try:
+            fresh_order = conn.execute("SELECT * FROM orders WHERE id = ?", (order["id"],)).fetchone()
+            order_items = conn.execute(
+                "SELECT name, variant, price, qty FROM order_items WHERE order_id = ? ORDER BY id",
+                (order["id"],),
+            ).fetchall()
+            email_result = mail.send_order_confirmation_email(fresh_order, order_items, conn=conn)
+        except Exception as exc:  # noqa: BLE001
+            email_result = {
+                "sent": False, "demo": False,
+                "to": str(order.get("email") or ""), "error": f"{type(exc).__name__}: {exc}",
+            }
+            print(f"[MAIL ORDER CONFIRM FAILED] order={order_no} {type(exc).__name__}: {exc}", flush=True)
+        return jsonify({
+            "ok": True, "status": "paid", "firstPaid": True, "tradeNo": trade_no, "email": email_result,
+        })
 
     conn.rollback()
     fresh = conn.execute("SELECT * FROM orders WHERE order_no = ?", (order_no,)).fetchone()
